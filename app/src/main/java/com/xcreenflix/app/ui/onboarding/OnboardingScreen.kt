@@ -138,7 +138,7 @@ fun OnboardingScreen(
                 url = backdrops
                     ?.takeIf { it.isNotEmpty() }
                     ?.let { it[targetPage % it.size] },
-                loading = loadingBackdrops,
+                isLoading = loadingBackdrops,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -233,7 +233,7 @@ fun OnboardingScreen(
 @Composable
 private fun OnboardingBackdrop(
     url: String?,
-    loading: Boolean,
+    isLoading: Boolean,
     modifier: Modifier = Modifier
 ) {
     val transition = rememberInfiniteTransition(label = "onboarding-ken-burns")
@@ -261,18 +261,17 @@ private fun OnboardingBackdrop(
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
-                    }
-            ) {
+                    },
                 loading = {
                     ShimmerBox(
                         modifier = Modifier.fillMaxSize(),
                         shape = RectangleShape
                     )
-                }
+                },
                 error = { FallbackBackdrop() }
-            }
+            )
 
-            loading -> ShimmerBox(
+            isLoading -> ShimmerBox(
                 modifier = Modifier.fillMaxSize(),
                 shape = RectangleShape
             )
