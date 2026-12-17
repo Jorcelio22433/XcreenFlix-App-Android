@@ -1,0 +1,79 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Mark build started
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "build-status-${GITHUB_RUN_ID}"
+          echo "started ${GITHUB_SHA} at $(date -u)" > BUILD_STATUS.txt
+          git add -f BUILD_STATUS.txt
+          git commit -m "Build started [skip ci]"
+          git push origin "HEAD:refs/heads/build-status-${GITHUB_RUN_ID}"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Show Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms" || true
+          ls "$ANDROID_HOME/build-tools" || true
+
+      - name: Build release APK
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: |
+          set -o pipefail
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon 2>&1 | tee gradle-build.log
+
+      - name: Publish build diagnostics
+        if: failure()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          {
+            echo "run=${GITHUB_RUN_ID} sha=${GITHUB_SHA}"
+            echo "--- git status ---"
+            git status || true
+            echo "--- gradle log (tail) ---"
+            tail -n 500 gradle-build.log 2>/dev/null || true
+            echo "--- apk dir ---"
+            ls -la app/build/outputs/apk/release 2>/dev/null || true
+          } > BUILD_FAILURE.txt 2>&1
+          git checkout -B "build-failure-${GITHUB_RUN_ID}"
+          git add -f BUILD_FAILURE.txt
+          git commit -m "Build failure log [skip ci]" || true
+          git push origin "HEAD:refs/heads/build-failure-${GITHUB_RUN_ID}" || true
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcreenflix-native-release-unsigned
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Commit unsigned APK
+        run: |
+          cp app/build/outputs/apk/release/*.apk XcreenFlix-unsigned.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f XcreenFlix-unsigned.apk
+          git diff --cached --quiet || git commit -m "Add unsigned APK [skip ci]"
+          git push origin "HEAD:refs/heads/build-status-${GITHUB_RUN_ID}"
