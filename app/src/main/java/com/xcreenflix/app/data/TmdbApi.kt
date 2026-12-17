@@ -2,6 +2,7 @@ package com.xcreenflix.app.data
 
 import com.google.gson.annotations.SerializedName
 import retrofit2.http.GET
+import retrofit2.http.Path
 import retrofit2.http.Query
 
 data class TmdbPagedResponse<T>(
@@ -59,7 +60,26 @@ fun MediaDto.toMediaItem(fallbackKind: MediaKind = MediaKind.MOVIE): MediaItem? 
     )
 }
 
+data class ImageDto(
+    @SerializedName("file_path") val filePath: String? = null,
+    @SerializedName("width") val width: Int = 0,
+    @SerializedName("height") val height: Int = 0,
+    @SerializedName("vote_average") val voteAverage: Double = 0.0,
+    @SerializedName("iso_639_1") val language: String? = null
+)
+
+data class MediaImagesDto(
+    @SerializedName("backdrops") val backdrops: List<ImageDto> = emptyList()
+)
+
 interface TmdbApi {
+    @GET("movie/{movieId}/images")
+    suspend fun movieImages(
+        @Path("movieId") movieId: Int,
+        @Query("api_key") apiKey: String,
+        @Query("include_image_language") includeImageLanguage: String = "en,null,pt"
+    ): MediaImagesDto
+
     @GET("trending/all/week")
     suspend fun trendingWeek(
         @Query("api_key") apiKey: String,

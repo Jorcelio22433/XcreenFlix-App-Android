@@ -39,6 +39,27 @@ class HomeRepository(
         return apiKey
     }
 
+    suspend fun loadOnboardingBackdrops(): List<String> {
+        if (!hasApiKey) return emptyList()
+        val k = key()
+
+        val ironMan = runCatching {
+            api.movieImages(1726, k).backdrops
+                .sortedByDescending { it.voteAverage }
+                .mapNotNull { it.filePath }
+                .take(2)
+        }.getOrDefault(emptyList())
+
+        val trending = runCatching {
+            api.trendingWeek(k).results
+                .mapNotNull { it.backdropPath }
+                .distinct()
+                .take(4)
+        }.getOrDefault(emptyList())
+
+        return (ironMan + trending).distinct().take(4)
+    }
+
     suspend fun loadHero(): List<MediaItem> {
         val results = api.trendingWeek(key()).results
         val mapped = results.mapNotNull { it.toMediaItem(MediaKind.MOVIE) }
