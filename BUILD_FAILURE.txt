@@ -1,0 +1,98 @@
+run=50110348194 sha=30d957e33ea702cdc187ea4d8410ef83b0fc7588
+--- git status ---
+On branch build-status-50110348194
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	BUILD_FAILURE.txt
+	gradle-build.log
+
+nothing added to commit but untracked files present (use "git add" to track)
+--- gradle log (tail) ---
+Downloading https://services.gradle.org/distributions/gradle-8.9-bin.zip
+............10%.............20%.............30%.............40%.............50%.............60%.............70%.............80%.............90%.............100%
+
+Welcome to Gradle 8.9!
+
+Here are the highlights of this release:
+ - Enhanced Error and Warning Messages
+ - IDE Integration Improvements
+ - Daemon JVM Information
+
+For more details see https://docs.gradle.org/8.9/release-notes.html
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :app:buildKotlinToolingMetadata
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :app:generateReleaseBuildConfig
+> Task :app:generateReleaseResValues
+> Task :app:checkReleaseAarMetadata
+> Task :app:mapReleaseSourceSetPaths
+> Task :app:generateReleaseResources
+> Task :app:packageReleaseResources
+> Task :app:mergeReleaseResources
+> Task :app:createReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksRelease
+> Task :app:parseReleaseLocalResources
+> Task :app:processReleaseMainManifest
+> Task :app:processReleaseManifest
+> Task :app:javaPreCompileRelease
+> Task :app:extractProguardFiles
+> Task :app:mergeReleaseJniLibFolders
+> Task :app:mergeReleaseNativeLibs
+> Task :app:processReleaseManifestForPackage
+> Task :app:checkReleaseDuplicateClasses
+> Task :app:desugarReleaseFileDependencies
+> Task :app:mergeReleaseStartupProfile
+> Task :app:processReleaseResources
+
+> Task :app:stripReleaseDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so.
+
+> Task :app:mergeExtDexRelease
+> Task :app:extractReleaseNativeSymbolTables
+> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:mergeReleaseArtProfile
+> Task :app:mergeReleaseShaders
+> Task :app:compileReleaseShaders NO-SOURCE
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :app:mergeReleaseAssets
+> Task :app:compressReleaseAssets
+> Task :app:extractReleaseVersionControlInfo
+> Task :app:collectReleaseDependencies
+> Task :app:optimizeReleaseResources
+> Task :app:sdkReleaseDependencyData
+> Task :app:writeReleaseAppMetadata
+> Task :app:writeReleaseSigningConfigVersions
+
+> Task :app:compileReleaseKotlin FAILED
+e: file:///home/runner/work/XcreenFlix-App-Android/XcreenFlix-App-Android/app/src/main/java/com/xcreenflix/app/ui/components/CommonComponents.kt:4:40 Unresolved reference 'animateColorAsState'.
+e: file:///home/runner/work/XcreenFlix-App-Android/XcreenFlix-App-Android/app/src/main/java/com/xcreenflix/app/ui/components/CommonComponents.kt:229:35 Unresolved reference 'animateColorAsState'.
+e: file:///home/runner/work/XcreenFlix-App-Android/XcreenFlix-App-Android/app/src/main/java/com/xcreenflix/app/ui/components/CommonComponents.kt:231:37 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///home/runner/work/XcreenFlix-App-Android/XcreenFlix-App-Android/app/src/main/java/com/xcreenflix/app/ui/components/CommonComponents.kt:234:29 Unresolved reference 'animateColorAsState'.
+e: file:///home/runner/work/XcreenFlix-App-Android/XcreenFlix-App-Android/app/src/main/java/com/xcreenflix/app/ui/components/CommonComponents.kt:236:37 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///home/runner/work/XcreenFlix-App-Android/XcreenFlix-App-Android/app/src/main/java/com/xcreenflix/app/ui/home/HeroBanner.kt:5:40 Unresolved reference 'animateColorAsState'.
+e: file:///home/runner/work/XcreenFlix-App-Android/XcreenFlix-App-Android/app/src/main/java/com/xcreenflix/app/ui/home/HeroBanner.kt:301:18 Unresolved reference 'animateColorAsState'.
+e: file:///home/runner/work/XcreenFlix-App-Android/XcreenFlix-App-Android/app/src/main/java/com/xcreenflix/app/ui/home/HeroBanner.kt:303:25 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///home/runner/work/XcreenFlix-App-Android/XcreenFlix-App-Android/app/src/main/java/com/xcreenflix/app/ui/home/HomeScreen.kt:3:40 Unresolved reference 'animateColorAsState'.
+e: file:///home/runner/work/XcreenFlix-App-Android/XcreenFlix-App-Android/app/src/main/java/com/xcreenflix/app/ui/home/HomeScreen.kt:81:24 Unresolved reference 'animateColorAsState'.
+e: file:///home/runner/work/XcreenFlix-App-Android/XcreenFlix-App-Android/app/src/main/java/com/xcreenflix/app/ui/home/HomeScreen.kt:83:25 Cannot infer type for this parameter. Please specify it explicitly.
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:compileReleaseKotlin'.
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+   > Compilation error. See log for more details
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 1m 46s
+36 actionable tasks: 36 executed
+--- apk dir ---
