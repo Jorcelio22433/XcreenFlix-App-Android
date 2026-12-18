@@ -37,8 +37,9 @@ jobs:
 
       - name: Build release APK
         env:
-          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY || secrets.TMDB_KEY || secrets.TMDB_V3_API_KEY || vars.TMDB_API_KEY }}
         run: |
+          echo "TMDB key presente: $([ -n "$TMDB_API_KEY" ] && echo sim || echo nao)"
           set -o pipefail
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon 2>&1 | tee gradle-build.log
