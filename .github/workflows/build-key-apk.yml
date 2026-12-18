@@ -1,0 +1,64 @@
+name: Build APK com chave
+
+on:
+  push:
+    branches: [tmp-key]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build release APK
+        env:
+          TMDB_API_KEY: 9fbe14533a5e700b90538bf9f9b5ab6b
+        run: |
+          set -o pipefail
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon 2>&1 | tee gradle-build.log
+
+      - name: Publish build diagnostics
+        if: failure()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          {
+            echo "run=${GITHUB_RUN_ID} sha=${GITHUB_SHA}"
+            echo "--- gradle log (tail) ---"
+            tail -n 500 gradle-build.log 2>/dev/null || true
+            echo "--- apk dir ---"
+            ls -la app/build/outputs/apk/release 2>/dev/null || true
+          } > BUILD_FAILURE.txt 2>&1
+          git checkout -B "build-failure-${GITHUB_RUN_ID}"
+          git add -f BUILD_FAILURE.txt
+          git commit -m "Build failure log [skip ci]" || true
+          git push origin "HEAD:refs/heads/build-failure-${GITHUB_RUN_ID}" || true
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcreenflix-native-release-unsigned
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Publish APK branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout -B apk origin/main
+          cp app/build/outputs/apk/release/*.apk XcreenFlix-unsigned.apk
+          git add -f XcreenFlix-unsigned.apk
+          git commit -m "APK com imagens textless HD [skip ci]"
+          git push --force origin "HEAD:refs/heads/apk"
+          git push origin "HEAD:refs/heads/build-status-${GITHUB_RUN_ID}"
