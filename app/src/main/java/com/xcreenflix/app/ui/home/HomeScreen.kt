@@ -14,6 +14,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -58,10 +59,12 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -75,8 +78,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -99,6 +106,8 @@ import com.xcreenflix.app.ui.theme.XfOnGold
 import com.xcreenflix.app.ui.theme.XfRed
 import com.xcreenflix.app.ui.theme.XfSurface
 import com.xcreenflix.app.ui.theme.XfText
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -146,7 +155,9 @@ fun HomeScreen(
     ) {
         if (state.fatalError != null && state.hero.isEmpty()) {
             ErrorState(
+                title = if (state.fatalOffline) "Sem conexão" else "Não foi possível abrir o catálogo",
                 message = state.fatalError,
+                offline = state.fatalOffline,
                 onRetry = onRetry
             )
         } else {
@@ -295,64 +306,165 @@ private fun HeroUnavailable(onRetry: () -> Unit) {
 
 @Composable
 private fun ErrorState(
+    title: String,
     message: String,
+    offline: Boolean,
     onRetry: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 32.dp),
+            .padding(start = 28.dp, end = 28.dp, bottom = 86.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
-            modifier = Modifier
-                .size(74.dp)
-                .background(XfSurface, RoundedCornerShape(22.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.CloudOff,
-                contentDescription = null,
-                tint = XfGold,
-                modifier = Modifier.size(36.dp)
-            )
+        if (offline) {
+            OfflineRadar()
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(86.dp)
+                    .background(XfSurface, RoundedCornerShape(26.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CloudOff,
+                    contentDescription = null,
+                    tint = XfGold,
+                    modifier = Modifier.size(40.dp)
+                )
+            }
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(22.dp))
         Text(
-            text = "Não foi possível abrir o catálogo",
-            style = MaterialTheme.typography.headlineSmall,
-            color = XfText,
+            text = title,
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+            color = Color.White,
             textAlign = TextAlign.Center
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(14.dp))
         Text(
             text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = XfMuted,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 20.sp
+            ),
+            color = Color.White.copy(alpha = 0.86f),
             textAlign = TextAlign.Center
         )
-        Spacer(Modifier.height(20.dp))
-        Button(
+        Spacer(Modifier.height(26.dp))
+        OutlinedButton(
             onClick = onRetry,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = XfGold,
-                contentColor = XfOnGold
-            ),
             shape = RoundedCornerShape(50),
-            contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp)
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.26f)),
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = Color.Transparent,
+                contentColor = Color.White
+            ),
+            contentPadding = PaddingValues(horizontal = 34.dp, vertical = 14.dp)
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Refresh,
-                contentDescription = null,
-                modifier = Modifier.size(17.dp)
-            )
-            Spacer(Modifier.size(6.dp))
             Text(
                 text = "Tentar novamente",
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold)
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
             )
         }
+    }
+}
+
+@Composable
+private fun OfflineRadar(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "offline-radar")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 6000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "offline-radar-rotation"
+    )
+
+    Box(
+        modifier = modifier.size(172.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val c = center
+            val red = Color(0xFFFF4047)
+            val deepRed = Color(0xFF8E1B23)
+            val centerRadius = 42.dp.toPx()
+
+            drawCircle(
+                color = Color(0xFF20070A),
+                radius = 50.dp.toPx(),
+                center = c
+            )
+            drawCircle(
+                color = Color(0xFF350B10),
+                radius = centerRadius,
+                center = c
+            )
+            drawCircle(
+                color = deepRed,
+                radius = centerRadius,
+                center = c,
+                style = Stroke(width = 2.5.dp.toPx())
+            )
+
+            rotate(rotation, pivot = c) {
+                val arcs = listOf(
+                    Triple(58f, -78f, 72f),
+                    Triple(68f, 18f, 62f),
+                    Triple(77f, 128f, 48f),
+                    Triple(62f, 205f, 36f)
+                )
+                arcs.forEachIndexed { index, arc ->
+                    val (radiusDp, start, sweep) = arc
+                    val radius = radiusDp.dp.toPx()
+                    drawArc(
+                        color = if (index % 2 == 0) {
+                            red.copy(alpha = 0.9f)
+                        } else {
+                            deepRed.copy(alpha = 0.9f)
+                        },
+                        startAngle = start,
+                        sweepAngle = sweep,
+                        useCenter = false,
+                        topLeft = Offset(c.x - radius, c.y - radius),
+                        size = Size(radius * 2f, radius * 2f),
+                        style = Stroke(
+                            width = 2.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    )
+                }
+
+                val dots = listOf(
+                    Triple(58f, -135f, 4.5f),
+                    Triple(68f, 175f, 4f),
+                    Triple(77f, 55f, 3.5f)
+                )
+                dots.forEach { (radiusDp, angle, dotDp) ->
+                    val radians = Math.toRadians(angle.toDouble())
+                    val radius = radiusDp.dp.toPx()
+                    drawCircle(
+                        color = red,
+                        radius = dotDp.dp.toPx(),
+                        center = Offset(
+                            c.x + (radius * cos(radians)).toFloat(),
+                            c.y + (radius * sin(radians)).toFloat()
+                        )
+                    )
+                }
+            }
+        }
+
+        Icon(
+            imageVector = Icons.Rounded.Warning,
+            contentDescription = null,
+            tint = Color(0xFFFF4A50),
+            modifier = Modifier.size(42.dp)
+        )
     }
 }
 
@@ -771,8 +883,8 @@ private fun NavButton(
 // ============================================================
 
 // Cores baixas e bem próximas, para o brilho ficar calmo em fundo preto
-private val ShimmerBase = Color(0xFF08080A)
-private val ShimmerHighlight = Color(0xFF1A1A1E)
+private val ShimmerBase = Color(0xFF070708)
+private val ShimmerHighlight = Color(0xFF131315)
 
 /** Pincel de shimmer suave: varredura lenta (2,4 s). Crie uma vez por linha e reuse nos blocos. */
 @Composable

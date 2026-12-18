@@ -23,8 +23,8 @@ import androidx.compose.ui.graphics.Color
 fun shimmerBrush(): Brush {
     val transition = rememberInfiniteTransition(label = "xf-shimmer")
     val x by transition.animateFloat(
-        initialValue = -700f,
-        targetValue = 1500f,
+        initialValue = -760f,
+        targetValue = 1560f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 1600, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
@@ -33,12 +33,14 @@ fun shimmerBrush(): Brush {
     )
     return Brush.linearGradient(
         colors = listOf(
-            Color(0xFF08080A),
-            Color(0xFF1A1A1E),
-            Color(0xFF08080A)
+            Color(0xFF070708),
+            Color(0xFF070708),
+            Color(0xFF131315),
+            Color(0xFF070708),
+            Color(0xFF070708)
         ),
         start = Offset(x, 0f),
-        end = Offset(x + 460f, 200f)
+        end = Offset(x + 520f, 180f)
     )
 }
 

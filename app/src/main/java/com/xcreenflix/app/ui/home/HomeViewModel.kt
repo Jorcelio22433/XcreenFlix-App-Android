@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
+import java.io.IOException
+import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
@@ -28,7 +30,8 @@ data class HomeUiState(
     val heroLoading: Boolean = true,
     val heroError: Boolean = false,
     val sections: List<HomeSectionUi> = homeSectionSpecs.map { HomeSectionUi(it) },
-    val fatalError: String? = null
+    val fatalError: String? = null,
+    val fatalOffline: Boolean = false
 )
 
 class HomeViewModel(
@@ -112,10 +115,25 @@ class HomeViewModel(
 
     private fun handleFailure(error: Exception) {
         val message = friendlyMessage(error)
-        if (error is HttpException && error.code() == 401) {
-            _state.update { it.copy(fatalError = message) }
+        when {
+            error is HttpException && error.code() == 401 -> {
+                _state.update { it.copy(fatalError = message, fatalOffline = false) }
+            }
+            isOfflineError(error) -> {
+                _state.update { it.copy(fatalError = message, fatalOffline = true) }
+            }
         }
     }
+
+    private fun isOfflineError(error: Exception): Boolean =
+        error is UnknownHostException ||
+            error is ConnectException ||
+            error is SocketTimeoutException ||
+            (error is IOException && error !is HttpException)
+
+    private val offlineMessage =
+        "Verifique sua conexão com a internet e tente novamente. " +
+            "Se você acabou de trocar entre Wi-Fi e dados móveis, aguarde alguns segundos."
 
     private fun friendlyMessage(error: Exception): String = when (error) {
         is HttpException -> when (error.code()) {
@@ -123,8 +141,7 @@ class HomeViewModel(
             429 -> "Muitos pedidos ao TMDB. Tenta novamente em alguns segundos."
             else -> "O TMDB respondeu com erro ${error.code()}."
         }
-        is UnknownHostException -> "Sem ligação à internet. Verifica a tua rede."
-        is SocketTimeoutException -> "O TMDB demorou a responder. Tenta novamente."
+        is UnknownHostException, is ConnectException, is SocketTimeoutException, is IOException -> offlineMessage
         else -> error.message?.takeIf { it.isNotBlank() }
             ?: "Não foi possível carregar os títulos."
     }
