@@ -215,13 +215,12 @@ fun HomeScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(122.dp)
+                        .height(160.dp)
                         .background(
                             Brush.verticalGradient(
-                                colors = listOf(
-                                    Color(0xB3000000),
-                                    Color.Transparent
-                                )
+                                0.0f to Color.Black.copy(alpha = 0.95f),
+                                0.45f to Color.Black.copy(alpha = 0.55f),
+                                1.0f to Color.Transparent
                             )
                         )
                 )
@@ -498,8 +497,8 @@ private fun HeroSlide(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.60f),
-                        0.30f to Color.Transparent,
+                        0.0f to Color.Black.copy(alpha = 0.88f),
+                        0.22f to Color.Black.copy(alpha = 0.45f),
                         0.45f to Color.Transparent,
                         1.0f to Color.Black.copy(alpha = 0.95f)
                     )
