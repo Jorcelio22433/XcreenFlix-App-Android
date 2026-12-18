@@ -756,8 +756,8 @@ private val NavItems = listOf(
     NavItem("Conta", Icons.Rounded.Person)
 )
 
-private val NavRed = Color(0xFFFF3B44)
-private val NavIdle = Color(0xFF9A9AA2)
+private val NavSelected = Color.White
+private val NavIdle = Color.White.copy(alpha = 0.62f)
 
 @Composable
 fun BottomNav(
@@ -846,7 +846,7 @@ private fun NavButton(
         label = "nav-icon-scale"
     )
     val color by animateColorAsState(
-        targetValue = if (selected) NavRed else NavIdle,
+        targetValue = if (selected) NavSelected else NavIdle,
         animationSpec = tween(220),
         label = "nav-color"
     )
@@ -883,8 +883,8 @@ private fun NavButton(
 // ============================================================
 
 // Cores baixas e bem próximas, para o brilho ficar calmo em fundo preto
-private val ShimmerBase = Color(0xFF070708)
-private val ShimmerHighlight = Color(0xFF131315)
+private val ShimmerBase = Color(0xFF0B0B0D)
+private val ShimmerHighlight = Color(0xFF1D1D21)
 
 /** Pincel de shimmer suave: varredura lenta (2,4 s). Crie uma vez por linha e reuse nos blocos. */
 @Composable

@@ -33,11 +33,11 @@ fun shimmerBrush(): Brush {
     )
     return Brush.linearGradient(
         colors = listOf(
-            Color(0xFF070708),
-            Color(0xFF070708),
-            Color(0xFF131315),
-            Color(0xFF070708),
-            Color(0xFF070708)
+            Color(0xFF0B0B0D),
+            Color(0xFF0B0B0D),
+            Color(0xFF1D1D21),
+            Color(0xFF0B0B0D),
+            Color(0xFF0B0B0D)
         ),
         start = Offset(x, 0f),
         end = Offset(x + 520f, 180f)

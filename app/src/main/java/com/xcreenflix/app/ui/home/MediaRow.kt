@@ -416,19 +416,10 @@ private fun BoxScope.PosterArtwork(
             )
         },
         error = {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(XfSurfaceElevated),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Movie,
-                    contentDescription = null,
-                    tint = XfGold.copy(alpha = 0.65f),
-                    modifier = Modifier.size(34.dp)
-                )
-            }
+            ShimmerBox(
+                modifier = Modifier.fillMaxSize(),
+                shape = RoundedCornerShape(0.dp)
+            )
         }
     )
     Box(

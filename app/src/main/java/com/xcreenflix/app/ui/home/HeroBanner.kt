@@ -322,21 +322,6 @@ fun ShimmerHero(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .height(340.dp + statusBar)
-    ) {
-        ShimmerBox(
-            modifier = Modifier.fillMaxSize(),
-            shape = RoundedCornerShape(0.dp)
-        )
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.50f to Color.Transparent,
-                        0.78f to Color(0x99000000),
-                        1.00f to XfBackground
-                    )
-                )
-        )
-    }
+            .background(Color.Black)
+    )
 }
