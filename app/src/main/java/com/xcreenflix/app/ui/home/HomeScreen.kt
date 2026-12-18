@@ -74,6 +74,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -97,6 +98,7 @@ import com.xcreenflix.app.ui.theme.XfRed
 import com.xcreenflix.app.ui.theme.XfSurface
 import com.xcreenflix.app.ui.theme.XfText
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 // ============================================================
@@ -374,7 +376,7 @@ private fun ErrorState(
 
 private const val HeroAutoSlideMillis = 5_000L
 private const val HeroMaxPages = 8
-private val HeroBannerHeight = 240.dp
+private val HeroBannerHeight = 340.dp
 
 /**
  * Banner de destaque: imagem em tela cheia, botão de play de vidro no centro,
@@ -396,11 +398,18 @@ fun HeroBanner(
 
     val pagerState = rememberPagerState(pageCount = { items.size })
 
-    // Avança a cada 5 s; reinicia a contagem quando o usuário desliza
-    LaunchedEffect(pagerState.currentPage, items.size) {
+    // Avança a cada 5 s; o efeito não depende de currentPage para a animação não ser cancelada a meio
+    LaunchedEffect(items.size) {
         if (items.size > 1) {
-            delay(HeroAutoSlideMillis)
-            pagerState.animateScrollToPage((pagerState.currentPage + 1) % items.size)
+            while (isActive) {
+                delay(HeroAutoSlideMillis)
+                if (!pagerState.isScrollInProgress) {
+                    pagerState.animateScrollToPage(
+                        page = (pagerState.currentPage + 1) % items.size,
+                        animationSpec = tween(650)
+                    )
+                }
+            }
         }
     }
 
@@ -414,7 +423,9 @@ fun HeroBanner(
     ) {
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .clipToBounds()
         ) { page ->
             val item = items[page]
             HeroSlide(
@@ -465,6 +476,7 @@ private fun HeroSlide(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .clipToBounds()
             .background(Color.Black)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },

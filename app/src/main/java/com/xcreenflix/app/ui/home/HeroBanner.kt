@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -314,12 +317,12 @@ private fun HeroDot(active: Boolean) {
 
 @Composable
 fun ShimmerHero(modifier: Modifier = Modifier) {
+    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val bannerHeight = (maxWidth * 1.38f).coerceIn(480.dp, 610.dp)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(bannerHeight)
+                .height(340.dp + statusBar)
         ) {
             ShimmerBox(
                 modifier = Modifier.fillMaxSize(),
