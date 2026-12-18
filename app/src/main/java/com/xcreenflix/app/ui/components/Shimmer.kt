@@ -17,8 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
-import com.xcreenflix.app.ui.theme.XfSurface
-import com.xcreenflix.app.ui.theme.XfSurfaceElevated
+import androidx.compose.ui.graphics.Color
 
 @Composable
 fun shimmerBrush(): Brush {
@@ -27,17 +26,16 @@ fun shimmerBrush(): Brush {
         initialValue = -700f,
         targetValue = 1500f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1350, easing = LinearEasing),
+            animation = tween(durationMillis = 1600, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "xf-shimmer-x"
     )
     return Brush.linearGradient(
         colors = listOf(
-            XfSurface,
-            XfSurfaceElevated,
-            XfSurfaceElevated,
-            XfSurface
+            Color(0xFF0E0E10),
+            Color(0xFF242428),
+            Color(0xFF0E0E10)
         ),
         start = Offset(x, 0f),
         end = Offset(x + 460f, 200f)

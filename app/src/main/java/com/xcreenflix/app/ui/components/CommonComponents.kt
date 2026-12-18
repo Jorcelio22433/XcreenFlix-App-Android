@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -415,14 +417,15 @@ fun ShimmerCardsRow(
     contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp),
     cardWidth: Dp = 138.dp
 ) {
-    Row(
+    LazyRow(
         modifier = modifier
             .fillMaxWidth()
-            .clipToBounds()
-            .padding(contentPadding),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+            .clipToBounds(),
+        contentPadding = contentPadding,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        userScrollEnabled = false
     ) {
-        repeat(count) {
+        items(count) {
             ShimmerPosterCard(width = cardWidth)
         }
     }

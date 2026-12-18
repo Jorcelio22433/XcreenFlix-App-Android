@@ -67,7 +67,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -125,17 +124,6 @@ fun HomeScreen(
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-
-    val scrolled by remember {
-        derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 130
-        }
-    }
-    val topBarColor by animateColorAsState(
-        targetValue = if (scrolled) Color.Black.copy(alpha = 0.95f) else Color.Transparent,
-        animationSpec = tween(240),
-        label = "top-bar-color"
-    )
 
     fun showSoon(message: String) {
         scope.launch {
@@ -211,26 +199,12 @@ fun HomeScreen(
                 }
             }
 
-            if (!scrolled) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(160.dp)
-                        .background(
-                            Brush.verticalGradient(
-                                0.0f to Color.Black.copy(alpha = 0.95f),
-                                0.45f to Color.Black.copy(alpha = 0.55f),
-                                1.0f to Color.Transparent
-                            )
-                        )
-                )
-            }
         }
 
         HomeTopBar(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .background(topBarColor),
+                .background(Color.Black),
             onSettingsClick = { showSoon("Definições na próxima etapa.") },
             onSearchClick = { showSoon("Pesquisa na próxima etapa.") }
         )
@@ -412,7 +386,7 @@ fun HeroBanner(
         }
     }
 
-    // A altura inclui a barra de status, pois a imagem passa por baixo da barra de cima
+    // A altura total inclui a barra de status; a barra de cima sólida tapa o topo da imagem
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     Box(
@@ -454,8 +428,8 @@ private fun HeroSlide(
 ) {
     val transition = rememberInfiniteTransition(label = "hero-ken-burns")
     val scale by transition.animateFloat(
-        initialValue = 1.02f,
-        targetValue = 1.09f,
+        initialValue = 1.0f,
+        targetValue = 1.02f,
         animationSpec = infiniteRepeatable(
             animation = tween(10_000, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
@@ -491,15 +465,15 @@ private fun HeroSlide(
                 .fillMaxSize()
                 .graphicsLayer { scaleX = scale; scaleY = scale }
         )
-        // Escurece topo (barra) e base (título)
+        // Escurece apenas a base (título e indicadores); o topo fica sob a barra preta sólida
         Box(
             Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.88f),
-                        0.22f to Color.Black.copy(alpha = 0.45f),
-                        0.45f to Color.Transparent,
+                        0.0f to Color.Transparent,
+                        0.55f to Color.Transparent,
+                        0.78f to Color.Black.copy(alpha = 0.35f),
                         1.0f to Color.Black.copy(alpha = 0.95f)
                     )
                 )
@@ -577,7 +551,7 @@ private fun HeroDots(
 // BARRA DE CIMA
 // ============================================================
 
-/** Barra de cima: definições (branco) à esquerda, pesquisa à direita. Sem título. */
+/** Barra de cima sólida: definições + título à esquerda, pesquisa à direita. */
 @Composable
 fun HomeTopBar(
     modifier: Modifier = Modifier,
@@ -592,7 +566,16 @@ fun HomeTopBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        TopBarIcon(Icons.Rounded.Settings, "Definições", onSettingsClick)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TopBarIcon(Icons.Rounded.Settings, "Definições", onSettingsClick)
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = "Início",
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                color = Color.White,
+                maxLines = 1
+            )
+        }
         TopBarIcon(Icons.Rounded.Search, "Pesquisar", onSearchClick)
     }
 }
@@ -768,8 +751,8 @@ private fun NavButton(
 // ============================================================
 
 // Cores baixas e bem próximas, para o brilho ficar calmo em fundo preto
-private val ShimmerBase = Color(0xFF141416)
-private val ShimmerHighlight = Color(0xFF232327)
+private val ShimmerBase = Color(0xFF0E0E10)
+private val ShimmerHighlight = Color(0xFF242428)
 
 /** Pincel de shimmer suave: varredura lenta (2,4 s). Crie uma vez por linha e reuse nos blocos. */
 @Composable
