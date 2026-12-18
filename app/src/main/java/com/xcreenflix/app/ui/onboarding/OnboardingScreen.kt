@@ -58,7 +58,7 @@ import com.xcreenflix.app.ui.theme.XfBackground
 import com.xcreenflix.app.ui.theme.XfRed
 import kotlinx.coroutines.launch
 
-private const val OnboardingPageCount = 4
+private const val OnboardingPageCount = 5
 private const val OnboardingTitle = "Filmes, a qualquer hora"
 private const val OnboardingSubtitle =
     "Descubra os títulos em alta, joias escondidas e os lançamentos mais recentes — tudo em um só lugar."
@@ -67,7 +67,8 @@ private val OnboardingPosters = listOf(
     R.drawable.onboarding_1,
     R.drawable.onboarding_2,
     R.drawable.onboarding_3,
-    R.drawable.onboarding_4
+    R.drawable.onboarding_4,
+    R.drawable.onboarding_5
 )
 
 @Composable
