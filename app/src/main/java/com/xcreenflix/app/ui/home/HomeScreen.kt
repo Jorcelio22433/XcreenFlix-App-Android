@@ -1,25 +1,63 @@
 package com.xcreenflix.app.ui.home
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SmartDisplay
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -28,29 +66,42 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
 import com.xcreenflix.app.data.MediaItem
-import com.xcreenflix.app.ui.components.BottomNav
-import com.xcreenflix.app.ui.components.HomeTopBar
-import com.xcreenflix.app.ui.theme.XfBackground
 import com.xcreenflix.app.ui.theme.XfGold
 import com.xcreenflix.app.ui.theme.XfMuted
 import com.xcreenflix.app.ui.theme.XfOnGold
+import com.xcreenflix.app.ui.theme.XfRed
 import com.xcreenflix.app.ui.theme.XfSurface
 import com.xcreenflix.app.ui.theme.XfText
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+// ============================================================
+// TELA INICIAL
+// ============================================================
 
 @Composable
 fun HomeRoute(
@@ -79,7 +130,7 @@ fun HomeScreen(
         }
     }
     val topBarColor by animateColorAsState(
-        targetValue = if (scrolled) XfBackground.copy(alpha = 0.95f) else Color.Transparent,
+        targetValue = if (scrolled) Color.Black.copy(alpha = 0.95f) else Color.Transparent,
         animationSpec = tween(240),
         label = "top-bar-color"
     )
@@ -98,7 +149,7 @@ fun HomeScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(XfBackground)
+            .background(Color.Black)
     ) {
         if (state.fatalError != null && state.hero.isEmpty()) {
             ErrorState(
@@ -118,7 +169,8 @@ fun HomeScreen(
                         else -> HeroBanner(
                             hero = state.hero,
                             onPlayClick = openItem,
-                            onInfoClick = openItem
+                            onInfoClick = openItem,
+                            backdropOf = { it.backdropUrl } // TODO: troque pelo campo da imagem larga no seu MediaItem
                         )
                     }
                 }
@@ -178,8 +230,8 @@ fun HomeScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .background(topBarColor),
-            onSearchClick = { showSoon("Pesquisa na próxima etapa.") },
-            onNotifyClick = { showSoon("Novidades em breve.") }
+            onSettingsClick = { showSoon("Definições na próxima etapa.") },
+            onSearchClick = { showSoon("Pesquisa na próxima etapa.") }
         )
 
         BottomNav(
@@ -188,9 +240,9 @@ fun HomeScreen(
             onSelect = { index ->
                 if (index != 0) {
                     val label = when (index) {
-                        1 -> "Filmes"
-                        2 -> "Séries"
-                        3 -> "Animes"
+                        1 -> "Jogos"
+                        2 -> "Shorts"
+                        3 -> "Pedidos"
                         else -> "Conta"
                     }
                     showSoon("$label na próxima etapa.")
@@ -312,6 +364,471 @@ private fun ErrorState(
                 text = "Tentar novamente",
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold)
             )
+        }
+    }
+}
+
+// ============================================================
+// BANNER DE DESTAQUE
+// ============================================================
+
+private const val HeroAutoSlideMillis = 5_000L
+private const val HeroMaxPages = 8
+private val HeroBannerHeight = 240.dp
+
+/**
+ * Banner de destaque: imagem em tela cheia, botão de play de vidro no centro,
+ * título embaixo e indicadores. Troca sozinho a cada 5 s.
+ *
+ * [backdropOf] devolve a URL da imagem larga do item.
+ * TODO: ajuste o campo no HomeScreen (ex.: { it.backdropUrl }).
+ */
+@Composable
+fun HeroBanner(
+    hero: List<MediaItem>,
+    onPlayClick: (MediaItem) -> Unit,
+    onInfoClick: (MediaItem) -> Unit,
+    backdropOf: (MediaItem) -> String?,
+    modifier: Modifier = Modifier
+) {
+    val items = hero.take(HeroMaxPages)
+    if (items.isEmpty()) return
+
+    val pagerState = rememberPagerState(pageCount = { items.size })
+
+    // Avança a cada 5 s; reinicia a contagem quando o usuário desliza
+    LaunchedEffect(pagerState.currentPage, items.size) {
+        if (items.size > 1) {
+            delay(HeroAutoSlideMillis)
+            pagerState.animateScrollToPage((pagerState.currentPage + 1) % items.size)
+        }
+    }
+
+    // A altura inclui a barra de status, pois a imagem passa por baixo da barra de cima
+    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(HeroBannerHeight + statusBar)
+    ) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize()
+        ) { page ->
+            val item = items[page]
+            HeroSlide(
+                item = item,
+                imageUrl = backdropOf(item),
+                onPlayClick = { onPlayClick(item) },
+                onInfoClick = { onInfoClick(item) }
+            )
+        }
+
+        HeroDots(
+            count = items.size,
+            selected = pagerState.currentPage,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 12.dp)
+        )
+    }
+}
+
+@Composable
+private fun HeroSlide(
+    item: MediaItem,
+    imageUrl: String?,
+    onPlayClick: () -> Unit,
+    onInfoClick: () -> Unit
+) {
+    val transition = rememberInfiniteTransition(label = "hero-ken-burns")
+    val scale by transition.animateFloat(
+        initialValue = 1.02f,
+        targetValue = 1.09f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(10_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "hero-scale"
+    )
+    val pulse by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1300),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "hero-play-pulse"
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onInfoClick
+            )
+    ) {
+        AsyncImage(
+            model = imageUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+        )
+        // Escurece topo (barra) e base (título)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.60f),
+                        0.30f to Color.Transparent,
+                        0.45f to Color.Transparent,
+                        1.0f to Color.Black.copy(alpha = 0.95f)
+                    )
+                )
+        )
+
+        // Botão de play de vidro, sem anel colorido
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .graphicsLayer { scaleX = pulse; scaleY = pulse }
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.18f))
+                .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)), CircleShape)
+                .clickable(onClick = onPlayClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = "Assistir",
+                tint = Color.White,
+                modifier = Modifier.size(30.dp)
+            )
+        }
+
+        Text(
+            text = item.title,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            color = Color.White,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = 24.dp, end = 24.dp, bottom = 36.dp)
+        )
+    }
+}
+
+@Composable
+private fun HeroDots(
+    count: Int,
+    selected: Int,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        repeat(count) { index ->
+            val active = index == selected
+            val width by animateDpAsState(
+                targetValue = if (active) 26.dp else 8.dp,
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
+                label = "hero-dot-width-$index"
+            )
+            val color by animateColorAsState(
+                targetValue = if (active) XfRed else Color.White.copy(alpha = 0.28f),
+                animationSpec = tween(220),
+                label = "hero-dot-color-$index"
+            )
+            Box(
+                Modifier
+                    .width(width)
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(color)
+            )
+        }
+    }
+}
+
+// ============================================================
+// BARRA DE CIMA
+// ============================================================
+
+/** Barra de cima: definições (branco) à esquerda, pesquisa à direita. Sem título. */
+@Composable
+fun HomeTopBar(
+    modifier: Modifier = Modifier,
+    onSettingsClick: () -> Unit,
+    onSearchClick: () -> Unit
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TopBarIcon(Icons.Rounded.Settings, "Definições", onSettingsClick)
+        TopBarIcon(Icons.Rounded.Search, "Pesquisar", onSearchClick)
+    }
+}
+
+@Composable
+private fun TopBarIcon(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.86f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 700f),
+        label = "topbar-press"
+    )
+    Box(
+        modifier = Modifier
+            .size(46.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(CircleShape)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = Color.White,
+            modifier = Modifier.size(26.dp)
+        )
+    }
+}
+
+// ============================================================
+// MENU DE BAIXO
+// ============================================================
+
+private data class NavItem(val label: String, val icon: ImageVector)
+
+private val NavItems = listOf(
+    NavItem("Início", Icons.Rounded.Home),
+    NavItem("Jogos", Icons.Rounded.SportsEsports),
+    NavItem("Shorts", Icons.Rounded.SmartDisplay),
+    NavItem("Pedidos", Icons.Rounded.ReceiptLong),
+    NavItem("Conta", Icons.Rounded.Person)
+)
+
+private val NavRed = Color(0xFFFF3B44)
+private val NavIdle = Color(0xFF9A9AA2)
+
+@Composable
+fun BottomNav(
+    modifier: Modifier = Modifier,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit
+) {
+    // Entrada: sobe de baixo com fade
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, tween(550, easing = FastOutSlowInEasing)) }
+
+    val barShape = RoundedCornerShape(36.dp)
+    val pillShape = RoundedCornerShape(28.dp)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .graphicsLayer {
+                translationY = (1f - appear.value) * 180f
+                alpha = appear.value
+            }
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(74.dp)
+                .clip(barShape)
+                .background(Color(0xF2000000))
+                .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)), barShape)
+                .padding(5.dp)
+        ) {
+            val itemWidth = maxWidth / NavItems.size
+            // Destaque que desliza até o item selecionado
+            val indicatorX by animateDpAsState(
+                targetValue = itemWidth * selectedIndex,
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 380f),
+                label = "nav-indicator"
+            )
+            Box(
+                modifier = Modifier
+                    .offset(x = indicatorX)
+                    .width(itemWidth)
+                    .fillMaxHeight()
+                    .clip(pillShape)
+                    .background(Color.White.copy(alpha = 0.10f))
+                    .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)), pillShape)
+            )
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                NavItems.forEachIndexed { index, item ->
+                    NavButton(
+                        item = item,
+                        selected = index == selectedIndex,
+                        onClick = { onSelect(index) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavButton(
+    item: NavItem,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.88f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 700f),
+        label = "nav-press"
+    )
+    // Ícone "pula" ao ser selecionado
+    val iconScale by animateFloatAsState(
+        targetValue = if (selected) 1.15f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioHighBouncy, stiffness = 420f),
+        label = "nav-icon-scale"
+    )
+    val color by animateColorAsState(
+        targetValue = if (selected) NavRed else NavIdle,
+        animationSpec = tween(220),
+        label = "nav-color"
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxHeight()
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = item.icon,
+            contentDescription = item.label,
+            tint = color,
+            modifier = Modifier
+                .size(24.dp)
+                .graphicsLayer { scaleX = iconScale; scaleY = iconScale }
+        )
+        androidx.compose.foundation.layout.Spacer(Modifier.height(4.dp))
+        Text(
+            text = item.label,
+            color = color,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1
+        )
+    }
+}
+
+// ============================================================
+// SHIMMER DAS LISTAS
+// ============================================================
+
+// Cores baixas e bem próximas, para o brilho ficar calmo em fundo preto
+private val ShimmerBase = Color(0xFF141416)
+private val ShimmerHighlight = Color(0xFF232327)
+
+/** Pincel de shimmer suave: varredura lenta (2,4 s). Crie uma vez por linha e reuse nos blocos. */
+@Composable
+fun rememberSoftShimmerBrush(): Brush {
+    val transition = rememberInfiniteTransition(label = "soft-shimmer")
+    val x by transition.animateFloat(
+        initialValue = -500f,
+        targetValue = 1500f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "soft-shimmer-x"
+    )
+    return Brush.linearGradient(
+        colors = listOf(ShimmerBase, ShimmerHighlight, ShimmerBase),
+        start = Offset(x, 0f),
+        end = Offset(x + 500f, 250f)
+    )
+}
+
+@Composable
+fun SoftShimmerBlock(
+    brush: Brush,
+    modifier: Modifier = Modifier,
+    corner: Dp = 14.dp
+) {
+    Box(
+        modifier = modifier
+            .background(brush, RoundedCornerShape(corner))
+    )
+}
+
+/**
+ * Linha completa de placeholders: título + cards de pôster.
+ * Use enquanto a seção carrega e também quando ela não tem conteúdo (sem texto de erro).
+ */
+@Composable
+fun ShimmerMediaRow(
+    modifier: Modifier = Modifier,
+    cardCount: Int = 6
+) {
+    val brush = rememberSoftShimmerBrush()
+    Column(modifier = modifier.fillMaxWidth()) {
+        SoftShimmerBlock(
+            brush = brush,
+            corner = 8.dp,
+            modifier = Modifier
+                .padding(start = 20.dp)
+                .width(150.dp)
+                .height(18.dp)
+        )
+        Spacer(Modifier.height(14.dp))
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            userScrollEnabled = false
+        ) {
+            items(cardCount) {
+                Column {
+                    SoftShimmerBlock(
+                        brush = brush,
+                        modifier = Modifier.size(width = 116.dp, height = 170.dp)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SoftShimmerBlock(brush, Modifier.width(90.dp).height(12.dp), corner = 6.dp)
+                    Spacer(Modifier.height(6.dp))
+                    SoftShimmerBlock(brush, Modifier.width(60.dp).height(10.dp), corner = 5.dp)
+                }
+            }
         }
     }
 }
