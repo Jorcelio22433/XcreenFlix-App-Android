@@ -318,91 +318,25 @@ private fun HeroDot(active: Boolean) {
 @Composable
 fun ShimmerHero(modifier: Modifier = Modifier) {
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(340.dp + statusBar)
+    ) {
+        ShimmerBox(
+            modifier = Modifier.fillMaxSize(),
+            shape = RoundedCornerShape(0.dp)
+        )
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(340.dp + statusBar)
-        ) {
-            ShimmerBox(
-                modifier = Modifier.fillMaxSize(),
-                shape = RoundedCornerShape(0.dp)
-            )
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.45f to Color.Transparent,
-                            0.70f to Color(0xA6141417),
-                            1.00f to XfBackground
-                        )
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.50f to Color.Transparent,
+                        0.78f to Color(0x99000000),
+                        1.00f to XfBackground
                     )
-            )
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, bottom = 58.dp)
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ShimmerBox(Modifier.width(62.dp).height(25.dp), RoundedCornerShape(50))
-                    ShimmerBox(Modifier.width(48.dp).height(25.dp), RoundedCornerShape(50))
-                    ShimmerBox(Modifier.width(56.dp).height(25.dp), RoundedCornerShape(50))
-                }
-                Spacer(Modifier.height(14.dp))
-                ShimmerBox(
-                    modifier = Modifier
-                        .fillMaxWidth(0.82f)
-                        .height(34.dp),
-                    shape = RoundedCornerShape(9.dp)
                 )
-                Spacer(Modifier.height(8.dp))
-                ShimmerBox(
-                    modifier = Modifier
-                        .fillMaxWidth(0.56f)
-                        .height(34.dp),
-                    shape = RoundedCornerShape(9.dp)
-                )
-                Spacer(Modifier.height(14.dp))
-                ShimmerBox(
-                    modifier = Modifier
-                        .fillMaxWidth(0.92f)
-                        .height(12.dp),
-                    shape = RoundedCornerShape(6.dp)
-                )
-                Spacer(Modifier.height(6.dp))
-                ShimmerBox(
-                    modifier = Modifier
-                        .fillMaxWidth(0.72f)
-                        .height(12.dp),
-                    shape = RoundedCornerShape(6.dp)
-                )
-                Spacer(Modifier.height(18.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ShimmerBox(Modifier.width(132.dp).height(46.dp), RoundedCornerShape(50))
-                    ShimmerBox(Modifier.width(162.dp).height(46.dp), RoundedCornerShape(50))
-                }
-            }
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 22.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                repeat(4) { index ->
-                    Box(
-                        modifier = Modifier
-                            .width(if (index == 0) 24.dp else 7.dp)
-                            .height(7.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (index == 0) XfGold.copy(alpha = 0.55f)
-                                else Color.White.copy(alpha = 0.22f)
-                            )
-                    )
-                }
-            }
-        }
+        )
     }
 }

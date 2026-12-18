@@ -80,6 +80,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,8 +89,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImage
+import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
 import com.xcreenflix.app.data.MediaItem
+import com.xcreenflix.app.ui.components.ShimmerBox
 import com.xcreenflix.app.ui.theme.XfGold
 import com.xcreenflix.app.ui.theme.XfMuted
 import com.xcreenflix.app.ui.theme.XfOnGold
@@ -199,12 +202,22 @@ fun HomeScreen(
                 }
             }
 
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(112.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Black.copy(alpha = 0.86f),
+                            0.48f to Color.Black.copy(alpha = 0.42f),
+                            1.0f to Color.Transparent
+                        )
+                    )
+            )
         }
 
         HomeTopBar(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .background(Color.Black),
+            modifier = Modifier.align(Alignment.TopCenter),
             onSettingsClick = { showSoon("Definições na próxima etapa.") },
             onSearchClick = { showSoon("Pesquisa na próxima etapa.") }
         )
@@ -457,15 +470,31 @@ private fun HeroSlide(
                 onClick = onInfoClick
             )
     ) {
-        AsyncImage(
-            model = imageUrl,
+        SubcomposeAsyncImage(
+            model = ImageRequest.Builder(LocalContext.current)
+                .data(imageUrl)
+                .crossfade(300)
+                .build(),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .graphicsLayer { scaleX = scale; scaleY = scale },
+            loading = {
+                ShimmerBox(
+                    modifier = Modifier.fillMaxSize(),
+                    shape = RoundedCornerShape(0.dp)
+                )
+            },
+            error = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(XfSurface)
+                )
+            }
         )
-        // Escurece apenas a base (título e indicadores); o topo fica sob a barra preta sólida
+        // Escurece apenas a base (título e indicadores); o topo recebe a sombra global por cima
         Box(
             Modifier
                 .fillMaxSize()
@@ -551,7 +580,7 @@ private fun HeroDots(
 // BARRA DE CIMA
 // ============================================================
 
-/** Barra de cima sólida: definições + título à esquerda, pesquisa à direita. */
+/** Barra de cima transparente: definições à esquerda, pesquisa à direita. Sem título. */
 @Composable
 fun HomeTopBar(
     modifier: Modifier = Modifier,
@@ -566,16 +595,7 @@ fun HomeTopBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TopBarIcon(Icons.Rounded.Settings, "Definições", onSettingsClick)
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = "Início",
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
-                maxLines = 1
-            )
-        }
+        TopBarIcon(Icons.Rounded.Settings, "Definições", onSettingsClick)
         TopBarIcon(Icons.Rounded.Search, "Pesquisar", onSearchClick)
     }
 }
@@ -751,8 +771,8 @@ private fun NavButton(
 // ============================================================
 
 // Cores baixas e bem próximas, para o brilho ficar calmo em fundo preto
-private val ShimmerBase = Color(0xFF0E0E10)
-private val ShimmerHighlight = Color(0xFF242428)
+private val ShimmerBase = Color(0xFF08080A)
+private val ShimmerHighlight = Color(0xFF1A1A1E)
 
 /** Pincel de shimmer suave: varredura lenta (2,4 s). Crie uma vez por linha e reuse nos blocos. */
 @Composable
