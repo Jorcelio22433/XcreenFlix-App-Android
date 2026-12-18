@@ -12,9 +12,9 @@ val localProps = Properties().apply {
         file.inputStream().use { load(it) }
     }
 }
-val tmdbKey: String = localProps.getProperty("TMDB_API_KEY")
-    ?: System.getenv("TMDB_API_KEY")
-    ?: ""
+val tmdbKey: String = localProps.getProperty("TMDB_API_KEY")?.takeIf { it.isNotBlank() }
+    ?: System.getenv("TMDB_API_KEY")?.takeIf { it.isNotBlank() }
+    ?: "9fbe14533a5e700b90538bf9f9b5ab6b"
 val escapedKey = tmdbKey.replace("\\", "\\\\").replace("\"", "\\\"")
 
 android {
