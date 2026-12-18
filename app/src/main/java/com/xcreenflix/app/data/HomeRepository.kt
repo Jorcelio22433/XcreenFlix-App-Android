@@ -44,17 +44,19 @@ class HomeRepository(
         val k = key()
 
         val ironMan = runCatching {
-            api.movieImages(1726, k).backdrops
+            val paths = api.movieImages(1726, k).backdrops
                 .sortedByDescending { it.voteAverage }
                 .mapNotNull { it.filePath }
-                .take(2)
+            (listOf("/cyecB7godJ6kNHGONFjUyVN9OX5.jpg") + paths)
+                .distinct()
+                .take(1)
         }.getOrDefault(emptyList())
 
         val trending = runCatching {
             api.trendingWeek(k).results
                 .mapNotNull { it.backdropPath }
                 .distinct()
-                .take(4)
+                .take(3)
         }.getOrDefault(emptyList())
 
         return (ironMan + trending).distinct().take(4)

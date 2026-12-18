@@ -1,7 +1,6 @@
 package com.xcreenflix.app.ui.onboarding
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
@@ -15,13 +14,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -38,49 +34,57 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
+import com.xcreenflix.app.R
 import com.xcreenflix.app.data.HomeRepository
-import com.xcreenflix.app.ui.components.ShimmerBox
 import com.xcreenflix.app.ui.theme.XfBackground
 import com.xcreenflix.app.ui.theme.XfGold
 import com.xcreenflix.app.ui.theme.XfRed
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val OnboardingPageCount = 4
 private const val OnboardingTitle = "Filmes, a qualquer hora"
 private const val OnboardingSubtitle =
     "Descubra os títulos em alta, joias escondidas e os lançamentos mais recentes — tudo em um só lugar."
+
+private val OnboardingLocalBackdrops = listOf(
+    R.drawable.onboarding_1,
+    R.drawable.onboarding_2,
+    R.drawable.onboarding_3,
+    R.drawable.onboarding_4
+)
 
 @Composable
 fun OnboardingRoute(onFinished: () -> Unit) {
@@ -98,12 +102,13 @@ fun OnboardingScreen(
     onFinished: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var page by rememberSaveable { mutableStateOf(0) }
+    val pagerState = rememberPagerState(pageCount = { OnboardingPageCount })
+    val scope = rememberCoroutineScope()
+    val page = pagerState.currentPage
     val isLast = page == OnboardingPageCount - 1
-    val loadingBackdrops = backdrops == null
 
     BackHandler(enabled = page > 0) {
-        page -= 1
+        scope.launch { pagerState.animateScrollToPage(page - 1) }
     }
 
     Box(
@@ -111,34 +116,15 @@ fun OnboardingScreen(
             .fillMaxSize()
             .background(XfBackground)
     ) {
-        AnimatedContent(
-            targetState = page,
-            transitionSpec = {
-                if (targetState > initialState) {
-                    (
-                        slideInHorizontally(animationSpec = tween(560)) { width -> width / 3 } +
-                            fadeIn(animationSpec = tween(460))
-                        ) togetherWith (
-                        slideOutHorizontally(animationSpec = tween(560)) { width -> -width / 4 } +
-                            fadeOut(animationSpec = tween(320))
-                        )
-                } else {
-                    (
-                        slideInHorizontally(animationSpec = tween(560)) { width -> -width / 3 } +
-                            fadeIn(animationSpec = tween(460))
-                        ) togetherWith (
-                        slideOutHorizontally(animationSpec = tween(560)) { width -> width / 4 } +
-                            fadeOut(animationSpec = tween(320))
-                        )
-                }
-            },
-            label = "onboarding-background"
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize()
         ) { targetPage ->
             OnboardingBackdrop(
                 url = backdrops
                     ?.takeIf { it.isNotEmpty() }
                     ?.let { it[targetPage % it.size] },
-                isLoading = loadingBackdrops,
+                localRes = OnboardingLocalBackdrops[targetPage % OnboardingLocalBackdrops.size],
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -207,7 +193,11 @@ fun OnboardingScreen(
             OnboardingPrimaryButton(
                 text = if (isLast) "Continuar" else "Próximo",
                 onClick = {
-                    if (isLast) onFinished() else page += 1
+                    if (isLast) {
+                        onFinished()
+                    } else {
+                        scope.launch { pagerState.animateScrollToPage(page + 1) }
+                    }
                 }
             )
 
@@ -222,7 +212,9 @@ fun OnboardingScreen(
                 OnboardingTextButton(
                     text = "Voltar",
                     icon = Icons.Rounded.ArrowBack,
-                    onClick = { page = (page - 1).coerceAtLeast(0) }
+                    onClick = {
+                        scope.launch { pagerState.animateScrollToPage(page - 1) }
+                    }
                 )
             }
             Spacer(Modifier.height(16.dp))
@@ -233,7 +225,7 @@ fun OnboardingScreen(
 @Composable
 private fun OnboardingBackdrop(
     url: String?,
-    isLoading: Boolean,
+    localRes: Int,
     modifier: Modifier = Modifier
 ) {
     val transition = rememberInfiniteTransition(label = "onboarding-ken-burns")
@@ -247,73 +239,49 @@ private fun OnboardingBackdrop(
         label = "onboarding-scale"
     )
 
-    Box(modifier) {
-        when {
-            url != null -> SubcomposeAsyncImage(
+    Box(
+        modifier = modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+    ) {
+        if (url == null) {
+            LocalBackdrop(localRes)
+        } else {
+            SubcomposeAsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
                     .data(url)
-                    .crossfade(450)
+                    .crossfade(500)
                     .build(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                    },
-                loading = {
-                    ShimmerBox(
-                        modifier = Modifier.fillMaxSize(),
-                        shape = RectangleShape
-                    )
-                },
-                error = { FallbackBackdrop() }
-            )
-
-            isLoading -> ShimmerBox(
                 modifier = Modifier.fillMaxSize(),
-                shape = RectangleShape
+                loading = { LocalBackdrop(localRes) },
+                error = { LocalBackdrop(localRes) }
             )
-
-            else -> FallbackBackdrop()
         }
     }
 }
 
 @Composable
-private fun FallbackBackdrop() {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        Color(0xFF1B1B20),
-                        Color(0xFF09090B),
-                        Color(0xFF24170E)
-                    )
-                )
-            )
-    ) {
+private fun LocalBackdrop(resId: Int) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Image(
+            painter = painterResource(resId),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.radialGradient(
-                        colors = listOf(XfGold.copy(alpha = 0.20f), Color.Transparent),
-                        center = Offset(850f, 1050f),
-                        radius = 1250f
+                        colors = listOf(Color.Transparent, XfGold.copy(alpha = 0.08f)),
+                        center = Offset(900f, 1200f),
+                        radius = 1300f
                     )
                 )
-        )
-        Icon(
-            imageVector = Icons.Rounded.Movie,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.05f),
-            modifier = Modifier
-                .align(Alignment.Center)
-                .size(190.dp)
         )
     }
 }
@@ -363,18 +331,13 @@ private fun OnboardingPrimaryButton(
         label = "onboarding-primary-scale"
     )
     val background by animateColorAsState(
-        targetValue = if (pressed) Color.Black.copy(alpha = 0.62f) else Color.Transparent,
-        animationSpec = tween(120),
-        label = "onboarding-primary-background"
-    )
-    val borderColor by animateColorAsState(
         targetValue = if (pressed) {
-            Color.White.copy(alpha = 0.38f)
+            Color.Black.copy(alpha = 0.72f)
         } else {
-            Color.White.copy(alpha = 0.58f)
+            Color.White.copy(alpha = 0.10f)
         },
-        animationSpec = tween(120),
-        label = "onboarding-primary-border"
+        animationSpec = tween(140),
+        label = "onboarding-primary-background"
     )
     val shape = RoundedCornerShape(18.dp)
 
@@ -386,9 +349,15 @@ private fun OnboardingPrimaryButton(
                 scaleX = scale
                 scaleY = scale
             }
+            .shadow(
+                elevation = 18.dp,
+                shape = shape,
+                clip = false,
+                ambientColor = Color.Black.copy(alpha = 0.7f),
+                spotColor = Color.Black.copy(alpha = 0.7f)
+            )
             .clip(shape)
             .background(background)
-            .border(1.dp, borderColor, shape)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
