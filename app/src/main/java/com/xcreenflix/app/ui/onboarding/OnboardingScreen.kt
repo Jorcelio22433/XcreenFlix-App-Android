@@ -63,7 +63,7 @@ private const val OnboardingTitle = "Filmes, a qualquer hora"
 private const val OnboardingSubtitle =
     "Descubra os títulos em alta, joias escondidas e os lançamentos mais recentes — tudo em um só lugar."
 
-private val OnboardingPosters = listOf(
+internal val OnboardingPosters = listOf(
     R.drawable.onboarding_1,
     R.drawable.onboarding_2,
     R.drawable.onboarding_3,
@@ -178,7 +178,7 @@ fun OnboardingScreen(
 }
 
 @Composable
-private fun OnboardingPoster(
+internal fun OnboardingPoster(
     resId: Int,
     modifier: Modifier = Modifier
 ) {
