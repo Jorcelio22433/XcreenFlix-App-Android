@@ -1,0 +1,97 @@
+package com.xcreenflix.app.data
+
+import com.google.gson.annotations.SerializedName
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+import retrofit2.http.GET
+import retrofit2.http.Query
+import java.util.concurrent.TimeUnit
+
+data class XcreenListResponse(
+    @SerializedName("title") val title: String? = null,
+    @SerializedName("page") val page: Int = 1,
+    @SerializedName("total") val total: Int = 0,
+    @SerializedName("items") val items: List<XcreenItemDto> = emptyList()
+)
+
+data class XcreenItemDto(
+    @SerializedName("id") val id: Int? = null,
+    @SerializedName("kind") val kind: String? = null,
+    @SerializedName("slug") val slug: String? = null,
+    @SerializedName("title") val title: String? = null,
+    @SerializedName("year") val year: Int? = null,
+    @SerializedName("rating") val rating: Double = 0.0,
+    @SerializedName("poster") val poster: String? = null,
+    @SerializedName("backdrop") val backdrop: String? = null,
+    @SerializedName("overview") val overview: String? = null,
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("code") val code: String? = null,
+    @SerializedName("still") val still: String? = null,
+    @SerializedName("content") val content: XcreenContentDto? = null
+)
+
+data class XcreenContentDto(
+    @SerializedName("kind") val kind: String? = null,
+    @SerializedName("slug") val slug: String? = null,
+    @SerializedName("title") val title: String? = null,
+    @SerializedName("poster") val poster: String? = null
+)
+
+fun XcreenItemDto.toMediaItem(fallbackKind: MediaKind): MediaItem? {
+    val episode = content
+    val kindValue = episode?.kind ?: kind
+    val mediaKind = when (kindValue?.lowercase()) {
+        "movie" -> MediaKind.MOVIE
+        "series" -> MediaKind.SERIES
+        "anime" -> MediaKind.ANIME
+        "novela" -> MediaKind.NOVELA
+        "dorama" -> MediaKind.DORAMA
+        else -> fallbackKind
+    }
+
+    val displayTitle = episode?.title?.takeIf { it.isNotBlank() }
+        ?: title?.takeIf { it.isNotBlank() }
+        ?: name?.takeIf { it.isNotBlank() }
+        ?: return null
+
+    val mediaId = id
+        ?: (episode?.slug ?: slug)?.toIntOrNull()
+        ?: displayTitle.hashCode()
+
+    return MediaItem(
+        id = mediaId,
+        title = displayTitle,
+        overview = overview.orEmpty(),
+        posterPath = episode?.poster ?: poster ?: still,
+        backdropPath = backdrop ?: still ?: episode?.poster,
+        kind = mediaKind,
+        rating = rating,
+        year = if (episode != null) code else year?.toString(),
+        originalLanguage = null
+    )
+}
+
+interface XcreenApi {
+    @GET("api/list")
+    suspend fun list(
+        @Query("list") list: String,
+        @Query("page") page: Int = 1
+    ): XcreenListResponse
+}
+
+internal object XcreenClient {
+    val api: XcreenApi by lazy {
+        val client = okhttp3.OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .writeTimeout(25, TimeUnit.SECONDS)
+            .build()
+
+        Retrofit.Builder()
+            .baseUrl("https://xcreen-flix-api.vercel.app/")
+            .client(client)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(XcreenApi::class.java)
+    }
+}

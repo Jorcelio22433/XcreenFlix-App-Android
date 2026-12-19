@@ -25,6 +25,7 @@ private object TmdbClient {
 
 class HomeRepository(
     private val api: TmdbApi = TmdbClient.api,
+    private val xcreenApi: XcreenApi = XcreenClient.api,
     private val apiKey: String = BuildConfig.TMDB_API_KEY.trim()
 ) {
     val hasApiKey: Boolean
@@ -48,41 +49,16 @@ class HomeRepository(
     }
 
     suspend fun loadSection(spec: HomeSectionSpec): List<MediaItem> {
-        val k = key()
-        val (dtos, fallbackKind) = when (spec.id) {
-            "top10" -> api.trendingDay(k).results to MediaKind.MOVIE
-            "movies" -> api.popularMovies(k).results to MediaKind.MOVIE
-            "series" -> api.popularTv(k).results to MediaKind.SERIES
-            "now_playing" -> api.nowPlayingMovies(k).results to MediaKind.MOVIE
-            "top_rated" -> api.topRatedMovies(k).results to MediaKind.MOVIE
-            "animes" -> api.discoverTv(
-                apiKey = k,
-                withGenres = "16",
-                originalLanguage = "ja",
-                sortBy = "popularity.desc"
-            ).results to MediaKind.ANIME
-            "doramas" -> api.discoverTv(
-                apiKey = k,
-                withGenres = "18",
-                originalLanguage = "ko",
-                sortBy = "popularity.desc"
-            ).results to MediaKind.DORAMA
-            "novelas" -> api.discoverTv(
-                apiKey = k,
-                withGenres = "10766",
-                originalLanguage = null,
-                sortBy = "popularity.desc"
-            ).results to MediaKind.NOVELA
-            "turkish" -> api.discoverTv(
-                apiKey = k,
-                withGenres = "18",
-                originalLanguage = "tr",
-                sortBy = "popularity.desc"
-            ).results to MediaKind.SERIES
-            else -> emptyList<MediaDto>() to MediaKind.MOVIE
+        val fallbackKind = when (spec.id) {
+            "series" -> MediaKind.SERIES
+            "animes" -> MediaKind.ANIME
+            "novelas" -> MediaKind.NOVELA
+            "doramas" -> MediaKind.DORAMA
+            else -> MediaKind.MOVIE
         }
 
-        val items = dtos
+        val items = xcreenApi.list(list = spec.id, page = 1)
+            .items
             .mapNotNull { it.toMediaItem(fallbackKind) }
             .filter { !it.posterPath.isNullOrBlank() }
             .distinctBy { it.id }

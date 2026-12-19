@@ -27,11 +27,20 @@ data class MediaItem(
     val originalLanguage: String?
 ) {
     val posterUrl: String?
-        get() = posterPath?.let { "https://image.tmdb.org/t/p/w500$it" }
+        get() = imageUrl(posterPath, "w500")
 
     val backdropUrl: String?
-        get() = backdropPath?.let { "https://image.tmdb.org/t/p/w1280$it" }
-            ?: posterPath?.let { "https://image.tmdb.org/t/p/w780$it" }
+        get() = imageUrl(backdropPath, "w1280")
+            ?: imageUrl(posterPath, "w780")
+
+    private fun imageUrl(path: String?, size: String): String? {
+        val value = path?.takeIf { it.isNotBlank() } ?: return null
+        return if (value.startsWith("http://") || value.startsWith("https://")) {
+            value
+        } else {
+            "https://image.tmdb.org/t/p/$size$value"
+        }
+    }
 
     val ratingLabel: String
         get() = if (rating > 0.0) String.format(Locale.US, "%.1f", rating) else "—"
@@ -49,49 +58,55 @@ data class HomeSectionSpec(
 
 val homeSectionSpecs = listOf(
     HomeSectionSpec(
-        id = "top10",
-        title = "Top 10 Hoje",
+        id = "top10-hoje",
+        title = "TOP 10 DE HOJE",
         subtitle = "Os mais vistos agora",
         style = SectionStyle.TOP_TEN
     ),
     HomeSectionSpec(
-        id = "movies",
-        title = "Filmes Populares",
-        subtitle = "Escolhidos para você hoje"
+        id = "top10-mais-vistos",
+        title = "TOP 10 MAIS VISTOS",
+        subtitle = "Os favoritos do público",
+        style = SectionStyle.TOP_TEN
+    ),
+    HomeSectionSpec(
+        id = "lancamentos",
+        title = "Lançamentos",
+        subtitle = "Novidades no catálogo"
+    ),
+    HomeSectionSpec(
+        id = "em-alta",
+        title = "Em Alta",
+        subtitle = "Em destaque esta semana"
     ),
     HomeSectionSpec(
         id = "series",
-        title = "Séries Imperdíveis",
+        title = "Séries",
         subtitle = "As séries que estão em alta"
     ),
     HomeSectionSpec(
-        id = "now_playing",
-        title = "Acabou de Chegar",
-        subtitle = "Filmes em cartaz"
+        id = "filmes",
+        title = "Filmes",
+        subtitle = "Escolhidos para você hoje"
     ),
     HomeSectionSpec(
         id = "animes",
-        title = "Animes em Destaque",
+        title = "Animes",
         subtitle = "Ação e aventura do Japão"
     ),
     HomeSectionSpec(
-        id = "doramas",
-        title = "Doramas para Maratonar",
-        subtitle = "Histórias que prendem do início ao fim"
-    ),
-    HomeSectionSpec(
         id = "novelas",
-        title = "Novelas em Destaque",
+        title = "Novelas",
         subtitle = "Tramas e reviravoltas"
     ),
     HomeSectionSpec(
-        id = "top_rated",
-        title = "Aclamados",
-        subtitle = "Notas altas e crítica"
+        id = "doramas",
+        title = "Doramas",
+        subtitle = "Histórias que prendem do início ao fim"
     ),
     HomeSectionSpec(
-        id = "turkish",
-        title = "Romances Turcos",
-        subtitle = "Drama e paixão da Turquia"
+        id = "ultimos-episodios",
+        title = "Últimos Episódios",
+        subtitle = "Episódios adicionados recentemente"
     )
 )
