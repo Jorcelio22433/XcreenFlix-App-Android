@@ -1,6 +1,18 @@
 package com.xcreenflix.app.ui.home
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -64,13 +76,17 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -82,16 +98,22 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -99,11 +121,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.xcreenflix.app.data.MediaItem
-import com.xcreenflix.app.ui.components.ShimmerBox
 import com.xcreenflix.app.ui.theme.XfGold
 import com.xcreenflix.app.ui.theme.XfMuted
 import com.xcreenflix.app.ui.theme.XfOnGold
-import com.xcreenflix.app.ui.theme.XfRed
 import com.xcreenflix.app.ui.theme.XfSurface
 import com.xcreenflix.app.ui.theme.XfText
 import kotlin.math.cos
@@ -131,6 +151,7 @@ fun HomeRoute(
 fun HomeScreen(
     state: HomeUiState,
     onRetry: () -> Unit,
+    onRefresh: () -> Unit = onRetry,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -148,33 +169,124 @@ fun HomeScreen(
         showSoon("\"${item.title}\" — detalhes na próxima etapa.")
     }
 
+    // ---- Puxar para atualizar ----
+    val density = LocalDensity.current
+    val thresholdPx = with(density) { 96.dp.toPx() }   // distância para disparar
+    val holdPx = with(density) { 72.dp.toPx() }        // onde fica parado enquanto atualiza
+    val maxPullPx = with(density) { 190.dp.toPx() }    // limite do esticão
+    val currentOnRefresh by rememberUpdatedState(onRefresh)
+
+    var rawPull by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    var refreshing by remember { mutableStateOf(false) }
+    var refreshSignal by remember { mutableIntStateOf(0) }
+
+    // Enquanto o dedo está na tela segue direto; ao soltar volta com mola
+    val pull by animateFloatAsState(
+        targetValue = when {
+            dragging -> rawPull
+            refreshing -> holdPx
+            else -> 0f
+        },
+        animationSpec = if (dragging) snap() else spring(dampingRatio = 0.7f, stiffness = 260f),
+        label = "home-pull"
+    )
+
+    // Termina a atualização e manda o banner trocar de foto
+    LaunchedEffect(refreshing) {
+        if (refreshing) {
+            delay(1500)
+            refreshing = false
+            refreshSignal++
+        }
+    }
+
+    val pullConnection = remember(thresholdPx, maxPullPx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                // Dedo subindo enquanto está esticado: primeiro desfaz o esticão
+                if (source == NestedScrollSource.UserInput && rawPull > 0f && available.y < 0f) {
+                    val consumed = maxOf(available.y, -rawPull / 0.5f)
+                    rawPull += consumed * 0.5f
+                    dragging = true
+                    return Offset(0f, consumed)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                // Lista já no topo e dedo descendo: estica com resistência
+                if (source == NestedScrollSource.UserInput && available.y > 0f && !refreshing) {
+                    dragging = true
+                    rawPull = minOf(rawPull + available.y * 0.5f, maxPullPx)
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                val wasPulling = rawPull > 0f
+                dragging = false
+                if (rawPull >= thresholdPx && !refreshing) {
+                    refreshing = true
+                    currentOnRefresh()
+                }
+                rawPull = 0f
+                return if (wasPulling) available else Velocity.Zero
+            }
+        }
+    }
+
+    val showError = state.fatalError != null && state.hero.isEmpty()
+    // Guarda o último erro para o texto não sumir durante o fade de saída
+    var lastError by remember { mutableStateOf("") }
+    var lastOffline by remember { mutableStateOf(false) }
+    state.fatalError?.let {
+        lastError = it
+        lastOffline = state.fatalOffline
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        if (state.fatalError != null && state.hero.isEmpty()) {
+        Crossfade(
+            targetState = showError,
+            modifier = Modifier.fillMaxSize(),
+            animationSpec = tween(450),
+            label = "home-error-fade"
+        ) { error ->
+        if (error) {
             ErrorState(
-                title = if (state.fatalOffline) "Sem conexão" else "Não foi possível abrir o catálogo",
-                message = state.fatalError,
-                offline = state.fatalOffline,
+                title = if (lastOffline) "Sem conexão" else "Não foi possível abrir o catálogo",
+                message = lastError,
+                offline = lastOffline,
                 onRetry = onRetry
             )
         } else {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(pullConnection),
                 contentPadding = PaddingValues(bottom = 122.dp)
             ) {
                 item(key = "hero") {
                     when {
-                        state.heroLoading -> ShimmerHero()
+                        state.heroLoading && state.hero.isEmpty() -> HeroLoading()
                         state.hero.isEmpty() -> HeroUnavailable(onRetry = onRetry)
                         else -> HeroBanner(
                             hero = state.hero,
                             onPlayClick = openItem,
                             onInfoClick = openItem,
-                            backdropOf = { it.backdropUrl } // TODO: troque pelo campo da imagem larga no seu MediaItem
+                            backdropOf = { it.backdropUrl }, // TODO: troque pelo campo da imagem larga no seu MediaItem
+                            pullProvider = { pull },
+                            refreshSignal = refreshSignal
                         )
                     }
                 }
@@ -183,16 +295,19 @@ fun HomeScreen(
                     items = state.sections,
                     key = { it.spec.id }
                 ) { section ->
-                    MediaRow(
-                        section = section,
-                        onItemClick = openItem,
-                        onRetry = onRetry
-                    )
+                    Box(Modifier.graphicsLayer { translationY = pull }) {
+                        MediaRow(
+                            section = section,
+                            onItemClick = openItem,
+                            onRetry = onRetry
+                        )
+                    }
                 }
 
                 item(key = "tmdb-credit") {
                     Column(
                         modifier = Modifier
+                            .graphicsLayer { translationY = pull }
                             .fillMaxWidth()
                             .padding(horizontal = 24.dp, vertical = 30.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -226,6 +341,17 @@ fun HomeScreen(
                     )
             )
         }
+        }
+
+        PullRefreshIndicator(
+            pullProvider = { pull },
+            thresholdPx = thresholdPx,
+            refreshing = refreshing,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 58.dp)
+        )
 
         HomeTopBar(
             modifier = Modifier.align(Alignment.TopCenter),
@@ -255,6 +381,69 @@ fun HomeScreen(
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 92.dp, start = 20.dp, end = 20.dp)
         )
+    }
+}
+
+/**
+ * Bolinha de vidro do puxar-para-atualizar: um arco branco que vai fechando conforme puxa
+ * e gira sozinho enquanto atualiza.
+ */
+@Composable
+private fun PullRefreshIndicator(
+    pullProvider: () -> Float,
+    thresholdPx: Float,
+    refreshing: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val spin = remember { Animatable(0f) }
+    LaunchedEffect(refreshing) {
+        if (refreshing) {
+            while (isActive) {
+                spin.snapTo(0f)
+                spin.animateTo(360f, tween(900, easing = LinearEasing))
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                val p = if (refreshing) 1f else (pullProvider() / thresholdPx).coerceIn(0f, 1f)
+                alpha = (p * 1.6f).coerceAtMost(1f)
+                val s = 0.55f + 0.45f * p
+                scaleX = s
+                scaleY = s
+                translationY = -(1f - p) * 36.dp.toPx()
+            }
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.38f))
+            .background(Color.White.copy(alpha = 0.14f))
+            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.size(22.dp)) {
+            val stroke = 2.8.dp.toPx()
+            val p = (pullProvider() / thresholdPx).coerceIn(0f, 1f)
+            val start: Float
+            val sweep: Float
+            if (refreshing) {
+                start = spin.value - 90f
+                sweep = 270f
+            } else {
+                start = -90f + p * 120f
+                sweep = 20f + p * 280f
+            }
+            drawArc(
+                color = Color.White,
+                startAngle = start,
+                sweepAngle = sweep,
+                useCenter = false,
+                topLeft = Offset(stroke / 2f, stroke / 2f),
+                size = Size(size.width - stroke, size.height - stroke),
+                style = Stroke(width = stroke, cap = StrokeCap.Round)
+            )
+        }
     }
 }
 
@@ -311,6 +500,39 @@ private fun ErrorState(
     offline: Boolean,
     onRetry: () -> Unit
 ) {
+    val scope = rememberCoroutineScope()
+    var retrying by remember { mutableStateOf(false) }
+
+    // Entrada: cada bloco aparece em sequência (sobe, cresce e surge do nada)
+    val appear = remember { MutableTransitionState(false).apply { targetState = true } }
+
+    // Ao tentar de novo, o ícone pulsa e o texto fica mais apagado
+    val pulseTransition = rememberInfiniteTransition(label = "retry-pulse")
+    val pulse by pulseTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(520, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "retry-pulse-scale"
+    )
+    val textAlpha by animateFloatAsState(
+        targetValue = if (retrying) 0.45f else 1f,
+        animationSpec = tween(250),
+        label = "retry-text-alpha"
+    )
+
+    fun retry() {
+        if (retrying) return
+        retrying = true
+        onRetry()
+        scope.launch {
+            delay(1200)
+            retrying = false
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -318,56 +540,154 @@ private fun ErrorState(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (offline) {
-            OfflineRadar()
-        } else {
+        Appear(appear, 0) {
             Box(
-                modifier = Modifier
-                    .size(86.dp)
-                    .background(XfSurface, RoundedCornerShape(26.dp)),
-                contentAlignment = Alignment.Center
+                modifier = Modifier.graphicsLayer {
+                    val s = if (retrying) pulse else 1f
+                    scaleX = s
+                    scaleY = s
+                }
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.CloudOff,
-                    contentDescription = null,
-                    tint = XfGold,
-                    modifier = Modifier.size(40.dp)
-                )
+                if (offline) {
+                    OfflineRadar()
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(86.dp)
+                            .background(XfSurface, RoundedCornerShape(26.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CloudOff,
+                            contentDescription = null,
+                            tint = XfGold,
+                            modifier = Modifier.size(40.dp)
+                        )
+                    }
+                }
             }
         }
         Spacer(Modifier.height(22.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
-            color = Color.White,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(14.dp))
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 20.sp
-            ),
-            color = Color.White.copy(alpha = 0.86f),
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(26.dp))
-        OutlinedButton(
-            onClick = onRetry,
-            shape = RoundedCornerShape(50),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.26f)),
-            colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = Color.Transparent,
-                contentColor = Color.White
-            ),
-            contentPadding = PaddingValues(horizontal = 34.dp, vertical = 14.dp)
+        Column(
+            modifier = Modifier.graphicsLayer { alpha = textAlpha },
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
+            Appear(appear, 120) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    color = Color.White,
+                    textAlign = TextAlign.Center
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Appear(appear, 220) {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 20.sp
+                    ),
+                    color = Color.White.copy(alpha = 0.86f),
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+        Spacer(Modifier.height(26.dp))
+        Appear(appear, 340) {
+            GlassButton(
                 text = "Tentar novamente",
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                loading = retrying,
+                onClick = { retry() }
             )
         }
+    }
+}
+
+/** Faz o conteúdo surgir com fade + subida + leve crescimento, com atraso para escalonar. */
+@Composable
+private fun Appear(
+    state: MutableTransitionState<Boolean>,
+    delayMillis: Int,
+    content: @Composable () -> Unit
+) {
+    AnimatedVisibility(
+        visibleState = state,
+        enter = fadeIn(tween(520, delayMillis, FastOutSlowInEasing)) +
+            slideInVertically(tween(520, delayMillis, FastOutSlowInEasing)) { it / 3 } +
+            scaleIn(tween(520, delayMillis, FastOutSlowInEasing), initialScale = 0.92f),
+        exit = ExitTransition.None
+    ) {
+        content()
+    }
+}
+
+/** Botão de vidro: fundo branco translúcido e borda fina. Mostra um ícone a girar enquanto carrega. */
+@Composable
+private fun GlassButton(
+    text: String,
+    loading: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 700f),
+        label = "glass-press"
+    )
+    val spinTransition = rememberInfiniteTransition(label = "glass-spin")
+    val spin by spinTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "glass-spin-angle"
+    )
+    val shape = RoundedCornerShape(50)
+
+    Row(
+        modifier = modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .animateContentSize()
+            .clip(shape)
+            .background(Color.White.copy(alpha = if (loading) 0.08f else 0.14f), shape)
+            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.32f)), shape)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = !loading,
+                onClick = onClick
+            )
+            .padding(horizontal = 34.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AnimatedVisibility(
+            visible = loading,
+            enter = fadeIn(tween(200)) + expandHorizontally(tween(250)),
+            exit = fadeOut(tween(150)) + shrinkHorizontally(tween(200))
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .graphicsLayer { rotationZ = spin }
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            color = Color.White
+        )
     }
 }
 
@@ -489,7 +809,11 @@ fun HeroBanner(
     onPlayClick: (MediaItem) -> Unit,
     onInfoClick: (MediaItem) -> Unit,
     backdropOf: (MediaItem) -> String?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Distância puxada em px (lida na camada gráfica, sem recompor). O banner dá zoom com ela. */
+    pullProvider: () -> Float = { 0f },
+    /** Muda a cada atualização concluída: o banner passa para a próxima foto. */
+    refreshSignal: Int = 0
 ) {
     val items = hero.take(HeroMaxPages)
     if (items.isEmpty()) return
@@ -511,8 +835,19 @@ fun HeroBanner(
         }
     }
 
+    // Depois de atualizar, troca a foto do destaque
+    LaunchedEffect(refreshSignal) {
+        if (refreshSignal > 0 && items.size > 1) {
+            pagerState.animateScrollToPage(
+                page = (pagerState.currentPage + 1) % items.size,
+                animationSpec = tween(650)
+            )
+        }
+    }
+
     // A altura total inclui a barra de status; a barra de cima sólida tapa o topo da imagem
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val heroHeightPx = with(LocalDensity.current) { (HeroBannerHeight + statusBar).toPx() }
 
     Box(
         modifier = modifier
@@ -523,6 +858,13 @@ fun HeroBanner(
             state = pagerState,
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer {
+                    // Zoom a partir do topo: a base desce junto com o conteúdo abaixo
+                    val zoom = 1f + pullProvider() / heroHeightPx
+                    scaleX = zoom
+                    scaleY = zoom
+                    transformOrigin = TransformOrigin(0.5f, 0f)
+                }
                 .clipToBounds()
         ) { page ->
             val item = items[page]
@@ -540,6 +882,7 @@ fun HeroBanner(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 12.dp)
+                .graphicsLayer { translationY = pullProvider() }
         )
     }
 }
@@ -593,9 +936,11 @@ private fun HeroSlide(
                 .fillMaxSize()
                 .graphicsLayer { scaleX = scale; scaleY = scale },
             loading = {
-                ShimmerBox(
-                    modifier = Modifier.fillMaxSize(),
-                    shape = RoundedCornerShape(0.dp)
+                // Mesmo brilho calmo do banner carregando: sem bloco cinza claro
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(rememberSoftShimmerBrush())
                 )
             },
             error = {
@@ -673,7 +1018,7 @@ private fun HeroDots(
                 label = "hero-dot-width-$index"
             )
             val color by animateColorAsState(
-                targetValue = if (active) XfRed else Color.White.copy(alpha = 0.28f),
+                targetValue = if (active) Color.White else Color.White.copy(alpha = 0.28f),
                 animationSpec = tween(220),
                 label = "hero-dot-color-$index"
             )
@@ -769,8 +1114,8 @@ fun BottomNav(
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, tween(550, easing = FastOutSlowInEasing)) }
 
-    val barShape = RoundedCornerShape(36.dp)
-    val pillShape = RoundedCornerShape(28.dp)
+    val barShape = RoundedCornerShape(50)
+    val pillShape = RoundedCornerShape(50)
 
     Box(
         modifier = modifier
@@ -954,6 +1299,86 @@ fun ShimmerMediaRow(
                     Spacer(Modifier.height(6.dp))
                     SoftShimmerBlock(brush, Modifier.width(60.dp).height(10.dp), corner = 5.dp)
                 }
+            }
+        }
+    }
+}
+
+// ============================================================
+// BANNER CARREGANDO
+// ============================================================
+
+/**
+ * Placeholder do banner: brilho bem escuro e calmo que se dissolve em preto na base,
+ * então não há corte entre o banner e a lista. Repete o layout final (play, título, indicadores).
+ */
+@Composable
+private fun HeroLoading(modifier: Modifier = Modifier) {
+    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val brush = rememberSoftShimmerBrush()
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(HeroBannerHeight + statusBar)
+            .background(Color.Black)
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(brush)
+        )
+        // Dissolve topo e base no preto da tela
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.00f to Color.Black.copy(alpha = 0.55f),
+                        0.30f to Color.Transparent,
+                        0.50f to Color.Transparent,
+                        0.82f to Color.Black.copy(alpha = 0.80f),
+                        1.00f to Color.Black
+                    )
+                )
+        )
+
+        // Botão de play de vidro, bem discreto
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.05f))
+                .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)), CircleShape)
+        )
+
+        // Título
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 38.dp)
+                .width(150.dp)
+                .height(18.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(Color.White.copy(alpha = 0.07f))
+        )
+
+        // Indicadores
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            repeat(5) { index ->
+                Box(
+                    Modifier
+                        .width(if (index == 0) 26.dp else 8.dp)
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = if (index == 0) 0.16f else 0.08f))
+                )
             }
         }
     }

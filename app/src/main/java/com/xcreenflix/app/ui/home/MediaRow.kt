@@ -62,8 +62,6 @@ import com.xcreenflix.app.ui.components.KindChip
 import com.xcreenflix.app.ui.components.SectionHeader
 import com.xcreenflix.app.ui.components.ShimmerBox
 import com.xcreenflix.app.ui.components.ShimmerCardsRow
-import com.xcreenflix.app.ui.theme.XfGold
-import com.xcreenflix.app.ui.theme.XfGoldLight
 import com.xcreenflix.app.ui.theme.XfLine
 import com.xcreenflix.app.ui.theme.XfMuted
 import com.xcreenflix.app.ui.theme.XfSurface
@@ -80,7 +78,7 @@ fun MediaRow(
     onRetry: () -> Unit = {}
 ) {
     val isTopTen = section.spec.style == SectionStyle.TOP_TEN
-    val cardWidth = if (isTopTen) 146.dp else 138.dp
+    val cardWidth = if (isTopTen) 134.dp else 128.dp
 
     Column(modifier = modifier.fillMaxWidth().padding(top = 28.dp)) {
         SectionHeader(
@@ -229,11 +227,11 @@ private fun PosterCard(
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
         label = "poster-card-scale"
     )
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(8.dp)
 
     Column(
         modifier = Modifier
-            .width(138.dp)
+            .width(128.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -280,7 +278,7 @@ private fun PosterCard(
             Icon(
                 imageVector = Icons.Rounded.Star,
                 contentDescription = null,
-                tint = XfGold,
+                tint = Color.White,
                 modifier = Modifier.size(11.dp)
             )
             Spacer(Modifier.width(2.dp))
@@ -290,7 +288,7 @@ private fun PosterCard(
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold
                 ),
-                color = XfGold,
+                color = Color.White,
                 maxLines = 1
             )
         }
@@ -310,12 +308,12 @@ private fun TopTenCard(
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
         label = "top-card-scale"
     )
-    val shape = RoundedCornerShape(14.dp)
-    val posterHeight = 219.dp
+    val shape = RoundedCornerShape(8.dp)
+    val posterHeight = 201.dp
 
     Column(
         modifier = Modifier
-            .width(146.dp)
+            .width(134.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -328,7 +326,7 @@ private fun TopTenCard(
     ) {
         Box(
             modifier = Modifier
-                .width(146.dp)
+                .width(134.dp)
                 .height(posterHeight)
         ) {
             Box(
@@ -348,7 +346,7 @@ private fun TopTenCard(
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = (-3).sp
                 ),
-                color = XfGold,
+                color = Color.White,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(start = 5.dp, bottom = 2.dp)
@@ -469,7 +467,7 @@ private fun RatingPill(
         Icon(
             imageVector = Icons.Rounded.Star,
             contentDescription = null,
-            tint = XfGoldLight,
+            tint = Color.White,
             modifier = Modifier.size(10.dp)
         )
         Spacer(Modifier.width(2.dp))
@@ -479,7 +477,7 @@ private fun RatingPill(
                 fontSize = 9.5.sp,
                 letterSpacing = 0.2.sp
             ),
-            color = XfGoldLight,
+            color = Color.White,
             maxLines = 1
         )
     }
@@ -520,14 +518,14 @@ private fun SectionMessage(
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
                     contentDescription = null,
-                    tint = XfGold,
+                    tint = Color.White,
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = "Tentar novamente",
                     style = MaterialTheme.typography.labelMedium,
-                    color = XfGold
+                    color = Color.White
                 )
             }
         }
