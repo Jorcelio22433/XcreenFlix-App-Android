@@ -58,6 +58,11 @@ data class HomeSectionSpec(
 
 val homeSectionSpecs = listOf(
     HomeSectionSpec(
+        id = "ultimos-episodios",
+        title = "Últimos Episódios",
+        subtitle = "Novos episódios adicionados recentemente"
+    ),
+    HomeSectionSpec(
         id = "top10-hoje",
         title = "TOP 10 DE HOJE",
         subtitle = "Os mais vistos agora",
@@ -103,10 +108,5 @@ val homeSectionSpecs = listOf(
         id = "doramas",
         title = "Doramas",
         subtitle = "Histórias que prendem do início ao fim"
-    ),
-    HomeSectionSpec(
-        id = "ultimos-episodios",
-        title = "Últimos Episódios",
-        subtitle = "Episódios adicionados recentemente"
     )
 )
