@@ -9,8 +9,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,8 +37,6 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -59,10 +55,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
@@ -72,7 +71,6 @@ import com.xcreenflix.app.data.HomeRepository
 import com.xcreenflix.app.data.MediaDetail
 import com.xcreenflix.app.data.MediaItem
 import com.xcreenflix.app.ui.components.ShimmerBox
-import com.xcreenflix.app.ui.theme.XfGold
 import com.xcreenflix.app.ui.theme.XfMuted
 import com.xcreenflix.app.ui.theme.XfRed
 import com.xcreenflix.app.ui.theme.XfSurface
@@ -134,7 +132,7 @@ private fun DetailLoadingScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(420.dp)
+                .height(400.dp)
                 .background(XfSurface)
         ) {
             val backdrop = item.backdropUrl
@@ -233,19 +231,37 @@ private fun DetailBackButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    GlassIconButton(
+        icon = Icons.AutoMirrored.Rounded.ArrowBack,
+        description = "Voltar",
+        onClick = onClick,
+        modifier = modifier
+    )
+}
+
+/** Botão redondo de vidro: fundo branco translúcido e borda fina. */
+@Composable
+private fun GlassIconButton(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = Color.White,
+    size: Dp = 44.dp
+) {
     Box(
         modifier = modifier
-            .size(44.dp)
+            .size(size)
             .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.55f))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+            .background(Color.White.copy(alpha = 0.14f))
+            .border(1.dp, Color.White.copy(alpha = 0.32f), CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-            contentDescription = "Voltar",
-            tint = Color.White,
+            imageVector = icon,
+            contentDescription = description,
+            tint = tint,
             modifier = Modifier.size(23.dp)
         )
     }
@@ -294,7 +310,12 @@ private fun DetailScreen(
             contentPadding = PaddingValues(bottom = 126.dp)
         ) {
             item(key = "header") {
-                DetailHeader(item = item, onBack = onBack)
+                DetailHeader(
+                    item = item,
+                    isFavorite = isFavorite,
+                    onToggleFavorite = { isFavorite = !isFavorite },
+                    onBack = onBack
+                )
             }
 
             item(key = "info") {
@@ -348,8 +369,8 @@ private fun DetailScreen(
                     .weight(1f)
                     .height(52.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(Color(0xFF17171B).copy(alpha = 0.94f))
-                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.14f))
+                    .border(1.dp, Color.White.copy(alpha = 0.32f), RoundedCornerShape(50))
                     .clickable {
                         if (detail.episodes.isNotEmpty()) {
                             scope.launch { listState.animateScrollToItem(episodesHeaderIndex) }
@@ -392,51 +413,37 @@ private fun DetailScreen(
                     Toast.makeText(context, "Download em breve.", Toast.LENGTH_SHORT).show()
                 }
             )
-
-            DetailCircleAction(
-                icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                description = "Favorito",
-                tint = if (isFavorite) XfRed else Color.White,
-                onClick = { isFavorite = !isFavorite }
-            )
         }
     }
 }
 
 @Composable
 private fun DetailCircleAction(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     description: String,
     onClick: () -> Unit,
     tint: Color = Color.White
 ) {
-    Box(
-        modifier = Modifier
-            .size(52.dp)
-            .clip(CircleShape)
-            .background(Color(0xFF17171B).copy(alpha = 0.94f))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = description,
-            tint = tint,
-            modifier = Modifier.size(23.dp)
-        )
-    }
+    GlassIconButton(
+        icon = icon,
+        description = description,
+        onClick = onClick,
+        tint = tint,
+        size = 52.dp
+    )
 }
 
 @Composable
 private fun DetailHeader(
     item: MediaItem,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
     onBack: () -> Unit
 ) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(570.dp)
+            .height(400.dp)
     ) {
         val backdrop = item.backdropUrl
         if (!backdrop.isNullOrBlank()) {
@@ -469,13 +476,22 @@ private fun DetailHeader(
                 )
         )
 
-        DetailBackButton(
-            onClick = onBack,
+        Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
+                .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(12.dp)
-        )
+                .padding(12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            DetailBackButton(onClick = onBack)
+            GlassIconButton(
+                icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                description = "Favorito",
+                tint = if (isFavorite) XfRed else Color.White,
+                onClick = onToggleFavorite
+            )
+        }
 
         Text(
             text = item.title,
@@ -486,119 +502,32 @@ private fun DetailHeader(
                 letterSpacing = (-0.5).sp
             ),
             color = Color.White,
+            textAlign = TextAlign.Center,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
-                .align(Alignment.BottomStart)
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .padding(horizontal = 18.dp, vertical = 16.dp)
         )
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DetailInfo(detail: MediaDetail) {
-    val item = detail.item
-    Column(
+    val overview = detail.item.overview
+    if (overview.isBlank()) return
+    Text(
+        text = overview,
+        style = MaterialTheme.typography.bodyMedium.copy(
+            fontSize = 14.5.sp,
+            lineHeight = 21.sp
+        ),
+        color = Color.White.copy(alpha = 0.84f),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 18.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Schedule,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.82f),
-                modifier = Modifier.size(17.dp)
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = item.yearLabel,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = Color.White
-            )
-            detail.runtime?.let { minutes ->
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = formatRuntime(minutes),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.66f)
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            if (item.rating > 0.0) {
-                Icon(
-                    imageVector = Icons.Rounded.Star,
-                    contentDescription = null,
-                    tint = XfGold,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = item.ratingLabel,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White
-                )
-            }
-        }
-
-        val subtitle = buildList {
-            add(item.kind.label)
-            detail.certification?.let { add(it) }
-        }.joinToString(" • ")
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = XfMuted,
-            modifier = Modifier.padding(top = 8.dp)
-        )
-
-        if (detail.genres.isNotEmpty()) {
-            FlowRow(
-                modifier = Modifier.padding(top = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                detail.genres.forEach { genre ->
-                    GenreChip(genre)
-                }
-            }
-        }
-
-        if (item.overview.isNotBlank()) {
-            Text(
-                text = item.overview,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 14.5.sp,
-                    lineHeight = 21.sp
-                ),
-                color = Color.White.copy(alpha = 0.84f),
-                modifier = Modifier.padding(top = 16.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun GenreChip(label: String) {
-    val shape = RoundedCornerShape(50)
-    Text(
-        text = label,
-        style = MaterialTheme.typography.labelMedium.copy(
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 12.sp
-        ),
-        color = Color.White,
-        maxLines = 1,
-        modifier = Modifier
-            .clip(shape)
-            .background(Color(0xFF1D1D21))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(top = 4.dp)
     )
 }
 
@@ -836,15 +765,5 @@ private fun EpisodeListCard(
             tint = Color.White.copy(alpha = 0.55f),
             modifier = Modifier.size(20.dp)
         )
-    }
-}
-
-private fun formatRuntime(minutes: Int): String {
-    val hours = minutes / 60
-    val mins = minutes % 60
-    return when {
-        hours > 0 && mins > 0 -> "${hours}h ${mins}min"
-        hours > 0 -> "${hours}h"
-        else -> "${mins}min"
     }
 }
