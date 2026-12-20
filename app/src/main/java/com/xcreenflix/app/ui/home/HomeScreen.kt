@@ -86,6 +86,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -141,10 +142,17 @@ fun HomeRoute(
     viewModel: HomeViewModel = viewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    HomeScreen(
-        state = state,
-        onRetry = { viewModel.load(force = true) }
-    )
+    var showAllEpisodes by rememberSaveable { mutableStateOf(false) }
+
+    if (showAllEpisodes) {
+        EpisodesAllRoute(onBack = { showAllEpisodes = false })
+    } else {
+        HomeScreen(
+            state = state,
+            onRetry = { viewModel.load(force = true) },
+            onOpenLatestEpisodes = { showAllEpisodes = true }
+        )
+    }
 }
 
 @Composable
@@ -152,6 +160,7 @@ fun HomeScreen(
     state: HomeUiState,
     onRetry: () -> Unit,
     onRefresh: () -> Unit = onRetry,
+    onOpenLatestEpisodes: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -299,6 +308,13 @@ fun HomeScreen(
                         MediaRow(
                             section = section,
                             onItemClick = openItem,
+                            onMoreClick = {
+                                if (section.spec.id == "ultimos-episodios") {
+                                    onOpenLatestEpisodes()
+                                } else {
+                                    showSoon("Mais títulos em breve.")
+                                }
+                            },
                             onRetry = onRetry
                         )
                     }

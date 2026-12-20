@@ -23,6 +23,12 @@ private object TmdbClient {
     }
 }
 
+data class EpisodesPage(
+    val items: List<MediaItem>,
+    val page: Int,
+    val totalPages: Int
+)
+
 class HomeRepository(
     private val api: TmdbApi = TmdbClient.api,
     private val xcreenApi: XcreenApi = XcreenClient.api,
@@ -64,5 +70,20 @@ class HomeRepository(
             .distinctBy { it.id }
 
         return if (spec.style == SectionStyle.TOP_TEN) items.take(10) else items.take(18)
+    }
+
+    suspend fun loadEpisodesPage(page: Int): EpisodesPage {
+        val response = xcreenApi.list(list = "ultimos-episodios", page = page)
+        val items = response.items
+            .mapNotNull { it.toMediaItem(MediaKind.SERIES) }
+            .filter { !it.episodeStillPath.isNullOrBlank() || !it.posterPath.isNullOrBlank() }
+            .distinctBy { it.id }
+        val totalPages = response.totalPages.takeIf { it > 0 }
+            ?: ((response.total + 17) / 18).coerceAtLeast(1)
+        return EpisodesPage(
+            items = items,
+            page = page.coerceAtLeast(1),
+            totalPages = totalPages
+        )
     }
 }

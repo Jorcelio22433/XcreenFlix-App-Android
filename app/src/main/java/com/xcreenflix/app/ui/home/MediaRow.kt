@@ -75,6 +75,7 @@ fun MediaRow(
     section: HomeSectionUi,
     modifier: Modifier = Modifier,
     onItemClick: (MediaItem) -> Unit = {},
+    onMoreClick: () -> Unit = {},
     onRetry: () -> Unit = {}
 ) {
     if (section.spec.id == "ultimos-episodios") {
@@ -82,6 +83,7 @@ fun MediaRow(
             section = section,
             modifier = modifier,
             onItemClick = onItemClick,
+            onMoreClick = onMoreClick,
             onRetry = onRetry
         )
         return
@@ -94,7 +96,8 @@ fun MediaRow(
         SectionHeader(
             title = section.spec.title,
             subtitle = section.spec.subtitle,
-            showMore = !isTopTen
+            showMore = !isTopTen,
+            onMoreClick = onMoreClick
         )
 
         when {
@@ -146,12 +149,14 @@ private fun EpisodesRow(
     section: HomeSectionUi,
     modifier: Modifier = Modifier,
     onItemClick: (MediaItem) -> Unit = {},
+    onMoreClick: () -> Unit = {},
     onRetry: () -> Unit = {}
 ) {
     Column(modifier = modifier.fillMaxWidth().padding(top = 28.dp)) {
         SectionHeader(
             title = section.spec.title,
-            subtitle = section.spec.subtitle
+            subtitle = section.spec.subtitle,
+            onMoreClick = onMoreClick
         )
 
         when {

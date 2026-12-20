@@ -11,6 +11,9 @@ data class XcreenListResponse(
     @SerializedName("title") val title: String? = null,
     @SerializedName("page") val page: Int = 1,
     @SerializedName("total") val total: Int = 0,
+    @SerializedName("total_pages") val totalPages: Int = 1,
+    @SerializedName("has_more") val hasMore: Boolean = false,
+    @SerializedName("total_items") val totalItems: Int = 0,
     @SerializedName("items") val items: List<XcreenItemDto> = emptyList()
 )
 
