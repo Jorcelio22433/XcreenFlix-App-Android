@@ -1,11 +1,16 @@
 package com.xcreenflix.app.ui.home
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import android.content.Context
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.xcreenflix.app.data.HomeRepository
 import com.xcreenflix.app.data.HomeSectionSpec
 import com.xcreenflix.app.data.MediaItem
 import com.xcreenflix.app.data.homeSectionSpecs
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,9 +39,12 @@ data class HomeUiState(
     val fatalOffline: Boolean = false
 )
 
-class HomeViewModel(
-    private val repository: HomeRepository = HomeRepository()
-) : ViewModel() {
+class HomeViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val repository = HomeRepository()
+    private val cachePrefs = application.getSharedPreferences("xcreen_home_cache", Context.MODE_PRIVATE)
+    private val gson = Gson()
+    private val sectionListType = object : TypeToken<List<MediaItem>>() {}.type
 
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
@@ -60,9 +68,22 @@ class HomeViewModel(
             return
         }
 
+        val previous = _state.value
+        val previousSections = previous.sections.associateBy { it.spec.id }
+        val sections = homeSectionSpecs.map { spec ->
+            val previousItems = previousSections[spec.id]?.items?.takeIf { it.isNotEmpty() }
+            val items = previousItems ?: if (!force) cachedSection(spec.id) else null
+            if (items != null) {
+                HomeSectionUi(spec = spec, items = items, loading = false, error = false)
+            } else {
+                HomeSectionUi(spec = spec, loading = true)
+            }
+        }
+        val keptHero = previous.hero
         _state.value = HomeUiState(
-            heroLoading = true,
-            sections = homeSectionSpecs.map { HomeSectionUi(it, loading = true) }
+            hero = keptHero,
+            heroLoading = keptHero.isEmpty(),
+            sections = sections
         )
 
         loadJob = viewModelScope.launch {
@@ -70,6 +91,19 @@ class HomeViewModel(
             homeSectionSpecs.forEach { spec ->
                 launch { loadSection(spec) }
             }
+        }
+    }
+
+    private fun cachedSection(id: String): List<MediaItem>? {
+        val raw = cachePrefs.getString("section_$id", null) ?: return null
+        return runCatching {
+            gson.fromJson<List<MediaItem>>(raw, sectionListType)
+        }.getOrNull()?.takeIf { it.isNotEmpty() }
+    }
+
+    private fun cacheSection(id: String, items: List<MediaItem>) {
+        runCatching {
+            cachePrefs.edit().putString("section_$id", gson.toJson(items)).apply()
         }
     }
 
@@ -83,6 +117,8 @@ class HomeViewModel(
                     heroError = hero.isEmpty()
                 )
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             handleFailure(e)
             _state.update { it.copy(heroLoading = false, heroError = true) }
@@ -92,13 +128,20 @@ class HomeViewModel(
     private suspend fun loadSection(spec: HomeSectionSpec) {
         try {
             val items = repository.loadSection(spec)
+            if (items.isNotEmpty()) cacheSection(spec.id, items)
             updateSection(spec.id) {
                 it.copy(items = items, loading = false, error = items.isEmpty())
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             handleFailure(e)
-            updateSection(spec.id) {
-                it.copy(loading = false, error = true)
+            updateSection(spec.id) { section ->
+                if (section.items.isNotEmpty()) {
+                    section.copy(loading = false, error = false)
+                } else {
+                    section.copy(loading = false, error = true)
+                }
             }
         }
     }

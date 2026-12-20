@@ -274,6 +274,7 @@ fun SectionHeader(
     title: String,
     subtitle: String?,
     modifier: Modifier = Modifier,
+    showMore: Boolean = true,
     onMoreClick: () -> Unit = {}
 ) {
     Row(
@@ -304,24 +305,26 @@ fun SectionHeader(
                 )
             }
         }
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .clickable(onClick = onMoreClick)
-                .padding(start = 10.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Ver tudo",
-                style = MaterialTheme.typography.labelMedium,
-                color = XfGold
-            )
-            Icon(
-                imageVector = Icons.Rounded.ChevronRight,
-                contentDescription = null,
-                tint = XfGold,
-                modifier = Modifier.size(17.dp)
-            )
+        if (showMore) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable(onClick = onMoreClick)
+                    .padding(start = 10.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Ver tudo",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White
+                )
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
         }
     }
 }

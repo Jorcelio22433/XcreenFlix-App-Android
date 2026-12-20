@@ -94,7 +94,8 @@ fun MediaRow(
     Column(modifier = modifier.fillMaxWidth().padding(top = 28.dp)) {
         SectionHeader(
             title = section.spec.title,
-            subtitle = section.spec.subtitle
+            subtitle = section.spec.subtitle,
+            showMore = !isTopTen
         )
 
         when {
@@ -217,7 +218,7 @@ private fun EpisodeCard(
 
     Column(
         modifier = Modifier
-            .width(166.dp)
+            .width(224.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -231,7 +232,7 @@ private fun EpisodeCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(94.dp)
+                .height(126.dp)
                 .clip(shape)
                 .background(XfSurface)
                 .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
@@ -282,8 +283,8 @@ private fun EpisodeCard(
             text = item.title,
             style = MaterialTheme.typography.bodyMedium.copy(
                 fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
-                lineHeight = 16.sp
+                fontSize = 14.sp,
+                lineHeight = 18.sp
             ),
             color = Color.White,
             maxLines = 1,
@@ -298,7 +299,7 @@ private fun EpisodeCard(
                 text = episodeText,
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 11.sp
+                    fontSize = 12.sp
                 ),
                 color = Color.White.copy(alpha = 0.68f),
                 maxLines = 1,
@@ -349,17 +350,17 @@ private fun EpisodesShimmerRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(3) {
-            Column(modifier = Modifier.width(166.dp)) {
+            Column(modifier = Modifier.width(224.dp)) {
                 ShimmerBox(
-                    modifier = Modifier.fillMaxWidth().height(94.dp),
+                    modifier = Modifier.fillMaxWidth().height(126.dp),
                     shape = RoundedCornerShape(8.dp)
                 )
                 ShimmerBox(
-                    modifier = Modifier.padding(top = 8.dp).width(128.dp).height(13.dp),
+                    modifier = Modifier.padding(top = 8.dp).width(170.dp).height(14.dp),
                     shape = RoundedCornerShape(4.dp)
                 )
                 ShimmerBox(
-                    modifier = Modifier.padding(top = 6.dp).width(52.dp).height(10.dp),
+                    modifier = Modifier.padding(top = 6.dp).width(58.dp).height(11.dp),
                     shape = RoundedCornerShape(4.dp)
                 )
             }
