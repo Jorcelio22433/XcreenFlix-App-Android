@@ -80,9 +80,9 @@ import com.xcreenflix.app.data.EpisodesPage
 import com.xcreenflix.app.data.HomeRepository
 import com.xcreenflix.app.data.MediaItem
 import com.xcreenflix.app.ui.components.ShimmerBox
+import com.xcreenflix.app.ui.theme.XfMuted
 import com.xcreenflix.app.ui.theme.XfRed
 import com.xcreenflix.app.ui.theme.XfSurface
-import com.xcreenflix.app.ui.theme.tint
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -506,14 +506,6 @@ internal fun ContentGridCard(
     onClick: () -> Unit
 ) {
     val shape = RoundedCornerShape(8.dp)
-    val audioLabels = item.audios
-        .map { listAudioLabel(it) }
-        .filter { it.isNotBlank() }
-        .distinct()
-    val audio = when {
-        audioLabels.contains("DUB") && audioLabels.contains("LEG") -> "DUAL"
-        else -> audioLabels.firstOrNull()
-    }
 
     Column(
         modifier = Modifier
@@ -526,35 +518,15 @@ internal fun ContentGridCard(
                 .aspectRatio(0.625f)
                 .clip(shape)
                 .background(XfSurface)
-                .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+                .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
         ) {
-            SubcomposeAsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(item.posterUrl)
-                    .crossfade(true)
-                    .build(),
-                contentDescription = item.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-                loading = {
-                    ShimmerBox(
-                        modifier = Modifier.fillMaxSize(),
-                        shape = RoundedCornerShape(0.dp)
-                    )
-                },
-                error = {
-                    ShimmerBox(
-                        modifier = Modifier.fillMaxSize(),
-                        shape = RoundedCornerShape(0.dp)
-                    )
-                }
-            )
+            PosterArtwork(item = item)
         }
 
         Text(
             text = item.title,
             style = MaterialTheme.typography.titleSmall.copy(
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 fontSize = 13.5.sp,
                 lineHeight = 17.sp
             ),
@@ -570,55 +542,12 @@ internal fun ContentGridCard(
                 .padding(top = 3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = item.kind.label.uppercase(),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.sp,
-                    lineHeight = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.2.sp
-                ),
-                color = item.kind.tint(),
-                maxLines = 1
-            )
-            if (audio != null) {
-                Spacer(Modifier.width(3.dp))
-                Text(
-                    text = "|",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 9.sp,
-                        lineHeight = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = Color.White.copy(alpha = 0.55f),
-                    maxLines = 1
-                )
-                Spacer(Modifier.width(3.dp))
-                Text(
-                    text = audio,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 9.sp,
-                        lineHeight = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = when (audio) {
-                        "DUB" -> Color(0xFF8FD16A)
-                        "DUAL" -> Color(0xFFFF9F43)
-                        else -> Color(0xFFE0B040)
-                    },
-                    maxLines = 1
-                )
-            }
+            AudioPills(audios = item.audios)
             Spacer(Modifier.weight(1f))
             Text(
                 text = item.yearLabel,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.5.sp,
-                    lineHeight = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.sp
-                ),
-                color = Color(0xFFE0B040),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                color = XfMuted,
                 maxLines = 1
             )
         }

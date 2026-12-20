@@ -608,7 +608,7 @@ private fun TopTenCard(
 }
 
 @Composable
-private fun BoxScope.PosterArtwork(
+internal fun BoxScope.PosterArtwork(
     item: MediaItem
 ) {
     SubcomposeAsyncImage(
@@ -652,7 +652,7 @@ private fun BoxScope.PosterArtwork(
 }
 
 @Composable
-private fun AudioPills(
+internal fun AudioPills(
     audios: List<String>,
     modifier: Modifier = Modifier
 ) {

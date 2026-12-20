@@ -1,6 +1,5 @@
 package com.xcreenflix.app.ui.home
 
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -67,8 +66,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
@@ -76,6 +73,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.SportsEsports
@@ -449,7 +447,7 @@ fun HomeScreen(
                 if (index != 0) {
                     val label = when (index) {
                         1 -> "Jogos"
-                        2 -> "Shorts"
+                        2 -> "Downloads"
                         3 -> "Pedidos"
                         else -> "Conta"
                     }
@@ -1129,7 +1127,6 @@ private fun HomeSearchBar(
     onSubmit: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
 
@@ -1189,20 +1186,6 @@ private fun HomeSearchBar(
             }
         )
 
-        TopBarIcon(
-            icon = Icons.Rounded.Mic,
-            description = "Pesquisar por voz",
-            onClick = {
-                Toast.makeText(context, "Pesquisa por voz em breve.", Toast.LENGTH_SHORT).show()
-            }
-        )
-        TopBarIcon(
-            icon = Icons.Rounded.History,
-            description = "Histórico",
-            onClick = {
-                Toast.makeText(context, "Histórico em breve.", Toast.LENGTH_SHORT).show()
-            }
-        )
     }
 }
 
@@ -1264,7 +1247,7 @@ private data class NavItem(val label: String, val icon: ImageVector)
 private val NavItems = listOf(
     NavItem("Início", Icons.Rounded.Home),
     NavItem("Jogos", Icons.Rounded.SportsEsports),
-    NavItem("Shorts", Icons.Rounded.SmartDisplay),
+    NavItem("Downloads", Icons.Rounded.Download),
     NavItem("Pedidos", Icons.Rounded.ReceiptLong),
     NavItem("Conta", Icons.Rounded.Person)
 )
