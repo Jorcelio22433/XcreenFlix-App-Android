@@ -29,6 +29,9 @@ data class MediaItem(
     val episodeCode: String? = null,
     val episodeLabel: String? = null,
     val episodeStillPath: String? = null,
+    val slug: String? = null,
+    val seasonNumber: Int? = null,
+    val episodeNumber: Int? = null,
     val audios: List<String> = emptyList()
 ) {
     val posterUrl: String?
@@ -118,4 +121,29 @@ val homeSectionSpecs = listOf(
         title = "Doramas",
         subtitle = "Histórias que prendem do início ao fim"
     )
+)
+
+
+data class SeasonInfo(
+    val number: Int,
+    val name: String,
+    val episodeCount: Int = 0
+)
+
+data class CastMember(
+    val name: String,
+    val character: String? = null,
+    val profilePath: String? = null
+)
+
+data class MediaDetail(
+    val item: MediaItem,
+    val genres: List<String> = emptyList(),
+    val seasons: List<SeasonInfo> = emptyList(),
+    val episodes: List<MediaItem> = emptyList(),
+    val certification: String? = null,
+    val runtime: Int? = null,
+    val tmdbId: String? = null,
+    val directors: List<String> = emptyList(),
+    val cast: List<CastMember> = emptyList()
 )

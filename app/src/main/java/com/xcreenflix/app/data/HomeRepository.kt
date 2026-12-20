@@ -111,4 +111,90 @@ class HomeRepository(
             totalPages = totalPages
         )
     }
+
+    suspend fun loadDetails(item: MediaItem): MediaDetail {
+        val slug = item.slug?.takeIf { it.isNotBlank() }
+            ?: return MediaDetail(item = item)
+
+        val kindQuery = when (item.kind) {
+            MediaKind.MOVIE -> null
+            else -> item.kind.name.lowercase()
+        }
+        val response = xcreenApi.details(slug = slug, kind = kindQuery)
+        val d = response.item ?: throw IllegalStateException("Detalhes indisponíveis.")
+
+        val detailItem = MediaItem(
+            id = item.id,
+            title = d.title?.takeIf { it.isNotBlank() } ?: item.title,
+            overview = d.overview?.takeIf { it.isNotBlank() } ?: item.overview,
+            posterPath = d.poster?.takeIf { it.isNotBlank() } ?: item.posterPath,
+            backdropPath = d.backdrop?.takeIf { it.isNotBlank() } ?: item.backdropPath,
+            kind = item.kind,
+            rating = d.rating.takeIf { it > 0.0 } ?: item.rating,
+            year = d.year?.takeIf { it.isNotBlank() } ?: item.year,
+            originalLanguage = item.originalLanguage,
+            slug = d.slug?.takeIf { it.isNotBlank() } ?: item.slug,
+            seasonNumber = item.seasonNumber,
+            episodeNumber = item.episodeNumber,
+            audios = d.audios.ifEmpty { item.audios }
+        )
+
+        val episodes = response.episodes.mapNotNull { it.toMediaItem(item.kind) }
+        val seasons = if (d.seasons.isNotEmpty()) {
+            d.seasons.map { season ->
+                SeasonInfo(
+                    number = season.number,
+                    name = season.name?.takeIf { it.isNotBlank() } ?: "Temporada ${season.number}",
+                    episodeCount = season.episodeCount
+                )
+            }
+        } else {
+            episodes
+                .mapNotNull { it.seasonNumber }
+                .distinct()
+                .sorted()
+                .map { number ->
+                    SeasonInfo(
+                        number = number,
+                        name = "Temporada $number",
+                        episodeCount = episodes.count { it.seasonNumber == number }
+                    )
+                }
+        }
+
+        val tmdbId = d.tmdbId?.takeIf { it.isNotBlank() }
+        val cast = if (tmdbId != null && hasApiKey) {
+            runCatching {
+                val credits = if (item.kind == MediaKind.MOVIE) {
+                    api.movieCredits(id = tmdbId, apiKey = key())
+                } else {
+                    api.tvCredits(id = tmdbId, apiKey = key())
+                }
+                credits.cast
+                    .mapNotNull { member ->
+                        val name = member.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        CastMember(
+                            name = name,
+                            character = member.character?.takeIf { it.isNotBlank() },
+                            profilePath = member.profilePath?.takeIf { it.isNotBlank() }
+                        )
+                    }
+                    .take(14)
+            }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+
+        return MediaDetail(
+            item = detailItem,
+            genres = d.genres.mapNotNull { it.name?.takeIf { name -> name.isNotBlank() } },
+            seasons = seasons,
+            episodes = episodes,
+            certification = d.certification?.takeIf { it.isNotBlank() },
+            runtime = d.runtime.takeIf { it > 0 },
+            tmdbId = tmdbId,
+            directors = d.directors.filter { it.isNotBlank() },
+            cast = cast
+        )
+    }
 }

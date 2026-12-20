@@ -62,7 +62,8 @@ data class SearchResultsUiState(
 @Composable
 fun SearchResultsRoute(
     query: String,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onItemClick: (MediaItem) -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
@@ -119,9 +120,7 @@ fun SearchResultsRoute(
         onFilterClick = {
             Toast.makeText(context, "Filtros em breve.", Toast.LENGTH_SHORT).show()
         },
-        onItemClick = {
-            Toast.makeText(context, "\"${it.title}\" — detalhes na próxima etapa.", Toast.LENGTH_SHORT).show()
-        }
+        onItemClick = onItemClick
     )
 }
 

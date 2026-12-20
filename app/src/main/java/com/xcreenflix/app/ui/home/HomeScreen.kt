@@ -160,21 +160,31 @@ fun HomeRoute(
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchResultsQuery by rememberSaveable { mutableStateOf<String?>(null) }
+    var detailItem by remember { mutableStateOf<MediaItem?>(null) }
     val allSection = allSectionId?.let { id -> homeSectionSpecs.firstOrNull { it.id == id } }
 
     when {
+        detailItem != null -> {
+            DetailRoute(
+                item = detailItem!!,
+                onBack = { detailItem = null }
+            )
+        }
+
         allSection != null -> {
             EpisodesAllRoute(
                 sectionId = allSection.id,
                 title = allSection.title,
-                onBack = { allSectionId = null }
+                onBack = { allSectionId = null },
+                onItemClick = { detailItem = it }
             )
         }
 
         searchResultsQuery != null -> {
             SearchResultsRoute(
                 query = searchResultsQuery.orEmpty(),
-                onBack = { searchResultsQuery = null }
+                onBack = { searchResultsQuery = null },
+                onItemClick = { detailItem = it }
             )
         }
 
@@ -187,6 +197,7 @@ fun HomeRoute(
                 state = state,
                 onRetry = { viewModel.load(force = true) },
                 onOpenSectionAll = { section -> allSectionId = section.id },
+                onItemClick = { detailItem = it },
                 searchActive = searchOpen,
                 searchQuery = searchQuery,
                 onSearchClick = {
@@ -216,6 +227,7 @@ fun HomeScreen(
     onRetry: () -> Unit,
     onRefresh: () -> Unit = onRetry,
     onOpenSectionAll: (HomeSectionSpec) -> Unit = {},
+    onItemClick: (MediaItem) -> Unit = {},
     searchActive: Boolean = false,
     searchQuery: String = "",
     onSearchClick: () -> Unit = {},
@@ -235,9 +247,7 @@ fun HomeScreen(
         }
     }
 
-    val openItem: (MediaItem) -> Unit = { item ->
-        showSoon("\"${item.title}\" — detalhes na próxima etapa.")
-    }
+    val openItem: (MediaItem) -> Unit = onItemClick
 
     // ---- Puxar para atualizar ----
     val density = LocalDensity.current

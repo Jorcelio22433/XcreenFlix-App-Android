@@ -2,6 +2,7 @@ package com.xcreenflix.app.data
 
 import com.google.gson.annotations.SerializedName
 import retrofit2.http.GET
+import retrofit2.http.Path
 import retrofit2.http.Query
 
 data class TmdbPagedResponse<T>(
@@ -59,6 +60,17 @@ fun MediaDto.toMediaItem(fallbackKind: MediaKind = MediaKind.MOVIE): MediaItem? 
     )
 }
 
+data class TmdbCastDto(
+    @SerializedName("id") val id: Int = 0,
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("character") val character: String? = null,
+    @SerializedName("profile_path") val profilePath: String? = null
+)
+
+data class TmdbCreditsResponse(
+    @SerializedName("cast") val cast: List<TmdbCastDto> = emptyList()
+)
+
 interface TmdbApi {
     @GET("trending/all/week")
     suspend fun trendingWeek(
@@ -111,4 +123,18 @@ interface TmdbApi {
         @Query("sort_by") sortBy: String = "popularity.desc",
         @Query("page") page: Int = 1
     ): TmdbPagedResponse<MediaDto>
+
+    @GET("movie/{id}/credits")
+    suspend fun movieCredits(
+        @Path("id") id: String,
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String = "pt-BR"
+    ): TmdbCreditsResponse
+
+    @GET("tv/{id}/credits")
+    suspend fun tvCredits(
+        @Path("id") id: String,
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String = "pt-BR"
+    ): TmdbCreditsResponse
 }

@@ -1,6 +1,5 @@
 package com.xcreenflix.app.ui.home
 
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -100,7 +99,8 @@ data class EpisodesAllUiState(
 fun EpisodesAllRoute(
     sectionId: String,
     title: String,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onItemClick: (MediaItem) -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
@@ -157,9 +157,7 @@ fun EpisodesAllRoute(
             cache.remove(page)
             retryToken += 1
         },
-        onItemClick = {
-            Toast.makeText(context, "\"${it.title}\" — detalhes na próxima etapa.", Toast.LENGTH_SHORT).show()
-        }
+        onItemClick = onItemClick
     )
 }
 
