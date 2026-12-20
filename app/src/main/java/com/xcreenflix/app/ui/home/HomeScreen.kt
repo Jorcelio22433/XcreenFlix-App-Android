@@ -121,7 +121,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
+import com.xcreenflix.app.data.HomeSectionSpec
 import com.xcreenflix.app.data.MediaItem
+import com.xcreenflix.app.data.homeSectionSpecs
 import com.xcreenflix.app.ui.theme.XfGold
 import com.xcreenflix.app.ui.theme.XfMuted
 import com.xcreenflix.app.ui.theme.XfOnGold
@@ -142,15 +144,20 @@ fun HomeRoute(
     viewModel: HomeViewModel = viewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var showAllEpisodes by rememberSaveable { mutableStateOf(false) }
+    var allSectionId by rememberSaveable { mutableStateOf<String?>(null) }
+    val allSection = allSectionId?.let { id -> homeSectionSpecs.firstOrNull { it.id == id } }
 
-    if (showAllEpisodes) {
-        EpisodesAllRoute(onBack = { showAllEpisodes = false })
+    if (allSection != null) {
+        EpisodesAllRoute(
+            sectionId = allSection.id,
+            title = allSection.title,
+            onBack = { allSectionId = null }
+        )
     } else {
         HomeScreen(
             state = state,
             onRetry = { viewModel.load(force = true) },
-            onOpenLatestEpisodes = { showAllEpisodes = true }
+            onOpenSectionAll = { section -> allSectionId = section.id }
         )
     }
 }
@@ -160,7 +167,7 @@ fun HomeScreen(
     state: HomeUiState,
     onRetry: () -> Unit,
     onRefresh: () -> Unit = onRetry,
-    onOpenLatestEpisodes: () -> Unit = {},
+    onOpenSectionAll: (HomeSectionSpec) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -308,13 +315,7 @@ fun HomeScreen(
                         MediaRow(
                             section = section,
                             onItemClick = openItem,
-                            onMoreClick = {
-                                if (section.spec.id == "ultimos-episodios") {
-                                    onOpenLatestEpisodes()
-                                } else {
-                                    showSoon("Mais títulos em breve.")
-                                }
-                            },
+                            onMoreClick = { onOpenSectionAll(section.spec) },
                             onRetry = onRetry
                         )
                     }

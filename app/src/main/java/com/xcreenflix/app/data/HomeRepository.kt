@@ -72,10 +72,20 @@ class HomeRepository(
         return if (spec.style == SectionStyle.TOP_TEN) items.take(10) else items.take(18)
     }
 
-    suspend fun loadEpisodesPage(page: Int): EpisodesPage {
-        val response = xcreenApi.list(list = "ultimos-episodios", page = page)
+    suspend fun loadEpisodesPage(page: Int): EpisodesPage =
+        loadListPage(listId = "ultimos-episodios", page = page)
+
+    suspend fun loadListPage(listId: String, page: Int): EpisodesPage {
+        val fallbackKind = when (listId) {
+            "series" -> MediaKind.SERIES
+            "animes" -> MediaKind.ANIME
+            "novelas" -> MediaKind.NOVELA
+            "doramas" -> MediaKind.DORAMA
+            else -> MediaKind.MOVIE
+        }
+        val response = xcreenApi.list(list = listId, page = page)
         val items = response.items
-            .mapNotNull { it.toMediaItem(MediaKind.SERIES) }
+            .mapNotNull { it.toMediaItem(fallbackKind) }
             .filter { !it.episodeStillPath.isNullOrBlank() || !it.posterPath.isNullOrBlank() }
             .distinctBy { it.id }
         val totalPages = response.totalPages.takeIf { it > 0 }

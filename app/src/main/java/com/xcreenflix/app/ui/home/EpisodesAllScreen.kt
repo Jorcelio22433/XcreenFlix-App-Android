@@ -2,6 +2,15 @@ package com.xcreenflix.app.ui.home
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,6 +21,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,7 +31,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,10 +45,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -50,11 +63,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
@@ -65,6 +82,10 @@ import com.xcreenflix.app.data.MediaItem
 import com.xcreenflix.app.ui.components.ShimmerBox
 import com.xcreenflix.app.ui.theme.XfRed
 import com.xcreenflix.app.ui.theme.XfSurface
+import com.xcreenflix.app.ui.theme.tint
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
 
 data class EpisodesAllUiState(
@@ -76,10 +97,15 @@ data class EpisodesAllUiState(
 )
 
 @Composable
-fun EpisodesAllRoute(onBack: () -> Unit) {
+fun EpisodesAllRoute(
+    sectionId: String,
+    title: String,
+    onBack: () -> Unit
+) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     val repository = remember { HomeRepository() }
+    val isEpisodes = sectionId == "ultimos-episodios"
     val cache = remember { mutableMapOf<Int, EpisodesPage>() }
     var page by remember { mutableIntStateOf(1) }
     var retryToken by remember { mutableIntStateOf(0) }
@@ -100,7 +126,7 @@ fun EpisodesAllRoute(onBack: () -> Unit) {
 
         state = state.copy(page = page, loading = true, error = false)
         try {
-            val result = repository.loadEpisodesPage(page)
+            val result = repository.loadListPage(sectionId, page)
             cache[page] = result
             state = EpisodesAllUiState(
                 items = result.items,
@@ -118,6 +144,8 @@ fun EpisodesAllRoute(onBack: () -> Unit) {
 
     EpisodesAllScreen(
         state = state,
+        title = title,
+        isEpisodes = isEpisodes,
         onBack = onBack,
         onPrev = {
             if (page > 1 && !state.loading) page -= 1
@@ -129,9 +157,6 @@ fun EpisodesAllRoute(onBack: () -> Unit) {
             cache.remove(page)
             retryToken += 1
         },
-        onFilterClick = {
-            Toast.makeText(context, "Filtros em breve.", Toast.LENGTH_SHORT).show()
-        },
         onItemClick = {
             Toast.makeText(context, "\"${it.title}\" — detalhes na próxima etapa.", Toast.LENGTH_SHORT).show()
         }
@@ -141,17 +166,28 @@ fun EpisodesAllRoute(onBack: () -> Unit) {
 @Composable
 fun EpisodesAllScreen(
     state: EpisodesAllUiState,
+    title: String = "Últimos Episódios",
+    isEpisodes: Boolean = true,
     onBack: () -> Unit,
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onRetry: () -> Unit,
-    onFilterClick: () -> Unit = {},
     onItemClick: (MediaItem) -> Unit = {}
 ) {
     val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
+
+    // Entrada da tela: barras entram de cima e de baixo, os cards surgem em sequência
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, tween(450, easing = FastOutSlowInEasing)) }
+    // Cards que já animaram não repetem a animação ao voltar na rolagem
+    val seenIds = remember { mutableSetOf<Any>() }
 
     LaunchedEffect(state.page) {
-        if (state.items.isNotEmpty()) listState.scrollToItem(0)
+        if (state.items.isNotEmpty()) {
+            listState.scrollToItem(0)
+            gridState.scrollToItem(0)
+        }
     }
 
     Box(
@@ -164,10 +200,18 @@ fun EpisodesAllScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
-            EpisodesAllTopBar(
-                onBack = onBack,
-                onFilterClick = onFilterClick
-            )
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    alpha = enter.value
+                    translationY = -(1f - enter.value) * 24.dp.toPx()
+                }
+            ) {
+                EpisodesAllTopBar(
+                    title = title,
+                    subtitle = "Todos os tipos",
+                    onBack = onBack
+                )
+            }
 
             when {
                 state.loading && state.items.isEmpty() -> {
@@ -177,7 +221,14 @@ fun EpisodesAllScreen(
                             .fillMaxWidth(),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator(color = XfRed)
+                        MorphingLoader(
+                            modifier = Modifier.graphicsLayer {
+                                alpha = enter.value
+                                val scale = 0.6f + 0.4f * enter.value
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                        )
                     }
                 }
 
@@ -191,58 +242,110 @@ fun EpisodesAllScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(2.dp),
-                            color = XfRed,
+                            color = Color.White,
                             trackColor = Color.Transparent
                         )
                     }
 
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentPadding = PaddingValues(
-                            start = 14.dp,
-                            end = 14.dp,
-                            top = 10.dp,
-                            bottom = 16.dp
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        if (state.error) {
-                            item(key = "page-error") {
-                                PageLoadError(onRetry = onRetry)
+                    if (isEpisodes) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentPadding = PaddingValues(
+                                start = 14.dp,
+                                end = 14.dp,
+                                top = 10.dp,
+                                bottom = 16.dp
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (state.error) {
+                                item(key = "page-error") {
+                                    PageLoadError(onRetry = onRetry)
+                                }
+                            }
+
+                            itemsIndexed(
+                                items = state.items,
+                                key = { _, item -> item.id }
+                            ) { index, item ->
+                                val animate = remember { seenIds.add(item.id) }
+                                CardEntrance(index = index, animate = animate) {
+                                    EpisodeListCard(
+                                        item = item,
+                                        onClick = { onItemClick(item) }
+                                    )
+                                }
                             }
                         }
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(3),
+                            state = gridState,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentPadding = PaddingValues(
+                                start = 10.dp,
+                                end = 10.dp,
+                                top = 8.dp,
+                                bottom = 16.dp
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            if (state.error) {
+                                item(
+                                    key = "page-error",
+                                    span = { GridItemSpan(maxLineSpan) }
+                                ) {
+                                    PageLoadError(onRetry = onRetry)
+                                }
+                            }
 
-                        items(
-                            items = state.items,
-                            key = { it.id }
-                        ) { item ->
-                            EpisodeListCard(
-                                item = item,
-                                onClick = { onItemClick(item) }
-                            )
+                            gridItemsIndexed(
+                                items = state.items,
+                                key = { _, item -> item.id }
+                            ) { index, item ->
+                                val animate = remember { seenIds.add(item.id) }
+                                CardEntrance(index = index, animate = animate) {
+                                    ContentGridCard(
+                                        item = item,
+                                        onClick = { onItemClick(item) }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            EpisodesPagerBar(
-                page = state.page,
-                totalPages = state.totalPages,
-                loading = state.loading,
-                onPrev = onPrev,
-                onNext = onNext
-            )
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    alpha = enter.value
+                    translationY = (1f - enter.value) * 24.dp.toPx()
+                }
+            ) {
+                EpisodesPagerBar(
+                    page = state.page,
+                    totalPages = state.totalPages,
+                    loading = state.loading,
+                    contentMode = !isEpisodes,
+                    onPrev = onPrev,
+                    onNext = onNext
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun EpisodesAllTopBar(
-    onBack: () -> Unit,
-    onFilterClick: () -> Unit
+    title: String,
+    subtitle: String,
+    onBack: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -259,7 +362,7 @@ private fun EpisodesAllTopBar(
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "Últimos Episódios",
+                text = title,
                 style = MaterialTheme.typography.headlineSmall.copy(
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 21.sp
@@ -269,16 +372,9 @@ private fun EpisodesAllTopBar(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "Todos os tipos",
+                text = subtitle,
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                 color = Color.White.copy(alpha = 0.64f)
-            )
-        }
-        IconButton(onClick = onFilterClick) {
-            Icon(
-                imageVector = Icons.Rounded.Tune,
-                contentDescription = "Filtros",
-                tint = Color.White
             )
         }
     }
@@ -405,6 +501,120 @@ private fun EpisodeListCard(
     }
 }
 
+@Composable
+private fun ContentGridCard(
+    item: MediaItem,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(8.dp)
+    val audio = item.audios
+        .map { listAudioLabel(it) }
+        .firstOrNull { it.isNotBlank() }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(shape)
+                .background(XfSurface)
+                .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+        ) {
+            SubcomposeAsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(item.posterUrl)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = item.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                loading = {
+                    ShimmerBox(
+                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(0.dp)
+                    )
+                },
+                error = {
+                    ShimmerBox(
+                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(0.dp)
+                    )
+                }
+            )
+        }
+
+        Text(
+            text = item.title,
+            style = MaterialTheme.typography.titleSmall.copy(
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.5.sp,
+                lineHeight = 17.sp
+            ),
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = item.kind.label.uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 9.sp,
+                    lineHeight = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.2.sp
+                ),
+                color = item.kind.tint(),
+                maxLines = 1
+            )
+            if (audio != null) {
+                Text(
+                    text = "  |  ",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.sp,
+                        lineHeight = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = Color.White.copy(alpha = 0.45f),
+                    maxLines = 1
+                )
+                Text(
+                    text = audio,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.sp,
+                        lineHeight = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = if (audio == "DUB") Color(0xFF8FD16A) else Color(0xFFE0B040),
+                    maxLines = 1
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = item.yearLabel,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 9.5.sp,
+                    lineHeight = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.sp
+                ),
+                color = Color(0xFFE0B040),
+                maxLines = 1
+            )
+        }
+    }
+}
+
 private fun listAudioLabel(audio: String): String = when (audio.lowercase()) {
     "dub", "dubbed", "dublado" -> "DUB"
     "leg", "sub", "subbed", "legendado" -> "LEG"
@@ -442,6 +652,7 @@ private fun EpisodesPagerBar(
     page: Int,
     totalPages: Int,
     loading: Boolean,
+    contentMode: Boolean,
     onPrev: () -> Unit,
     onNext: () -> Unit
 ) {
@@ -458,6 +669,7 @@ private fun EpisodesPagerBar(
             text = "Voltar",
             icon = Icons.Rounded.ChevronLeft,
             primary = false,
+            accentRed = false,
             iconAfter = false,
             enabled = page > 1 && !loading,
             onClick = onPrev,
@@ -465,14 +677,18 @@ private fun EpisodesPagerBar(
         )
 
         Column(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .border(
-                    width = 1.dp,
-                    color = Color.White.copy(alpha = 0.18f),
-                    shape = RoundedCornerShape(50)
-                )
-                .padding(horizontal = 9.dp, vertical = 6.dp),
+            modifier = if (contentMode) {
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .border(
+                        width = 1.dp,
+                        color = Color.White.copy(alpha = 0.18f),
+                        shape = RoundedCornerShape(50)
+                    )
+                    .padding(horizontal = 9.dp, vertical = 6.dp)
+            } else {
+                Modifier.padding(horizontal = 6.dp)
+            },
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -500,9 +716,10 @@ private fun EpisodesPagerBar(
         }
 
         PagerButton(
-            text = "Avançar",
+            text = if (contentMode) "Avançar" else "Próximo",
             icon = Icons.Rounded.ChevronRight,
             primary = true,
+            accentRed = contentMode,
             iconAfter = true,
             enabled = page < totalPages && !loading,
             onClick = onNext,
@@ -516,20 +733,23 @@ private fun PagerButton(
     text: String,
     icon: ImageVector,
     primary: Boolean,
+    accentRed: Boolean,
     iconAfter: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(12.dp)
-    val background = if (primary) {
-        if (enabled) XfRed else XfRed.copy(alpha = 0.32f)
-    } else {
-        Color(0xFF151518)
+    val background = when {
+        primary && accentRed -> if (enabled) XfRed else XfRed.copy(alpha = 0.32f)
+        primary -> if (enabled) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.06f)
+        else -> Color(0xFF151518)
     }
     val contentColor = if (enabled) Color.White else Color.White.copy(alpha = 0.32f)
     val borderColor = when {
-        primary -> Color.Transparent
+        primary && accentRed -> Color.Transparent
+        primary && enabled -> Color.White.copy(alpha = 0.35f)
+        primary -> Color.White.copy(alpha = 0.10f)
         enabled -> Color.White.copy(alpha = 0.16f)
         else -> Color.White.copy(alpha = 0.06f)
     }
@@ -593,7 +813,7 @@ private fun ColumnScope.EpisodesAllError(onRetry: () -> Unit) {
         )
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "Não foi possível carregar os episódios.",
+            text = "Não foi possível carregar a lista.",
             style = MaterialTheme.typography.titleMedium,
             color = Color.White
         )
@@ -636,5 +856,89 @@ private fun PageLoadError(onRetry: () -> Unit) {
             tint = Color.White,
             modifier = Modifier.size(18.dp)
         )
+    }
+}
+
+/**
+ * Indicador de carregamento: uma forma macia que gira e se transforma sozinha
+ * (3, 4, 5 e 6 lóbulos), com um leve pulsar. Branco por padrão.
+ */
+@Composable
+private fun MorphingLoader(
+    modifier: Modifier = Modifier,
+    diameter: Dp = 56.dp,
+    color: Color = Color.White
+) {
+    val transition = rememberInfiniteTransition(label = "morph-loader")
+    val t by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "morph-loader-t"
+    )
+
+    Canvas(modifier = modifier.size(diameter)) {
+        val twoPi = (2.0 * PI).toFloat()
+        val lobes = intArrayOf(3, 4, 5, 6)
+        val amplitude = 0.17f
+
+        // Cada número de lóbulos "aparece" em um momento do ciclo, e os vizinhos se misturam
+        val weights = FloatArray(lobes.size) { i ->
+            0.5f + 0.5f * cos(twoPi * (t - i / lobes.size.toFloat()))
+        }
+        val pulse = 0.92f + 0.08f * sin(twoPi * t * 2f)
+        val maxRadius = size.minDimension / 2f
+        val baseRadius = maxRadius / (1f + amplitude * 2f) * pulse
+
+        val path = Path()
+        val steps = 144
+        for (s in 0..steps) {
+            val theta = twoPi * s / steps
+            var r = 1f
+            for (i in lobes.indices) {
+                r += amplitude * weights[i] * cos(lobes[i] * theta)
+            }
+            val x = center.x + baseRadius * r * cos(theta)
+            val y = center.y + baseRadius * r * sin(theta)
+            if (s == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+
+        rotate(degrees = t * 720f, pivot = center) {
+            drawPath(path = path, color = color)
+        }
+    }
+}
+
+/** Cada card sobe e surge com atraso crescente; o atraso para de crescer a partir do 9º. */
+@Composable
+private fun CardEntrance(
+    index: Int,
+    animate: Boolean,
+    content: @Composable () -> Unit
+) {
+    val progress = remember { Animatable(if (animate) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (animate) {
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = 420,
+                    delayMillis = 120 + index.coerceAtMost(8) * 45,
+                    easing = FastOutSlowInEasing
+                )
+            )
+        }
+    }
+    Box(
+        modifier = Modifier.graphicsLayer {
+            alpha = progress.value
+            translationY = (1f - progress.value) * 28.dp.toPx()
+        }
+    ) {
+        content()
     }
 }
