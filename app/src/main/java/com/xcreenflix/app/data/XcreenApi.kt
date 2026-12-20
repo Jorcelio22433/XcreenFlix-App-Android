@@ -26,7 +26,10 @@ data class XcreenItemDto(
     @SerializedName("overview") val overview: String? = null,
     @SerializedName("name") val name: String? = null,
     @SerializedName("code") val code: String? = null,
+    @SerializedName("season_number") val seasonNumber: Int? = null,
+    @SerializedName("episode_number") val episodeNumber: Int? = null,
     @SerializedName("still") val still: String? = null,
+    @SerializedName("audios") val audios: List<String> = emptyList(),
     @SerializedName("content") val content: XcreenContentDto? = null
 )
 
@@ -67,7 +70,17 @@ fun XcreenItemDto.toMediaItem(fallbackKind: MediaKind): MediaItem? {
         kind = mediaKind,
         rating = rating,
         year = if (episode != null) code else year?.toString(),
-        originalLanguage = null
+        originalLanguage = null,
+        episodeCode = if (episode != null) code else null,
+        episodeLabel = if (episode != null) {
+            if (seasonNumber != null && episodeNumber != null) {
+                "EP ${seasonNumber}x${episodeNumber}"
+            } else {
+                code?.takeIf { it.isNotBlank() }?.let { "EP $it" }
+            }
+        } else null,
+        episodeStillPath = if (episode != null) still ?: episode.poster ?: poster else null,
+        audios = if (episode != null) audios else emptyList()
     )
 }
 

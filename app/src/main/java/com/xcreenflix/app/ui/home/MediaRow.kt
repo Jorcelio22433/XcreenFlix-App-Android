@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -77,6 +78,16 @@ fun MediaRow(
     onItemClick: (MediaItem) -> Unit = {},
     onRetry: () -> Unit = {}
 ) {
+    if (section.spec.id == "ultimos-episodios") {
+        EpisodesRow(
+            section = section,
+            modifier = modifier,
+            onItemClick = onItemClick,
+            onRetry = onRetry
+        )
+        return
+    }
+
     val isTopTen = section.spec.style == SectionStyle.TOP_TEN
     val cardWidth = if (isTopTen) 134.dp else 128.dp
 
@@ -125,6 +136,232 @@ fun MediaRow(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpisodesRow(
+    section: HomeSectionUi,
+    modifier: Modifier = Modifier,
+    onItemClick: (MediaItem) -> Unit = {},
+    onRetry: () -> Unit = {}
+) {
+    Column(modifier = modifier.fillMaxWidth().padding(top = 28.dp)) {
+        SectionHeader(
+            title = section.spec.title,
+            subtitle = section.spec.subtitle
+        )
+
+        when {
+            section.loading -> {
+                EpisodesShimmerRow(
+                    modifier = Modifier.padding(top = 14.dp)
+                )
+            }
+
+            section.error || section.items.isEmpty() -> {
+                SectionMessage(
+                    message = if (section.error) {
+                        "Não foi possível carregar os episódios."
+                    } else {
+                        "Sem episódios disponíveis de momento."
+                    },
+                    showRetry = section.error,
+                    onRetry = onRetry,
+                    modifier = Modifier.padding(top = 14.dp)
+                )
+            }
+
+            else -> {
+                AnimatedVisibility(
+                    visible = true,
+                    enter = fadeIn(tween(420)) + slideInVertically(tween(420)) { it / 10 }
+                ) {
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 14.dp),
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        itemsIndexed(
+                            items = section.items.distinctBy { it.id },
+                            key = { _, item -> item.id }
+                        ) { _, item ->
+                            EpisodeCard(
+                                item = item,
+                                onClick = { onItemClick(item) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpisodeCard(
+    item: MediaItem,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(8.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.97f else 1f,
+        label = "episodeCardScale"
+    )
+
+    Column(
+        modifier = Modifier
+            .width(166.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(94.dp)
+                .clip(shape)
+                .background(XfSurface)
+                .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+        ) {
+            SubcomposeAsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(item.episodeStillUrl ?: item.posterUrl)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = item.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                loading = {
+                    ShimmerBox(
+                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                },
+                error = {
+                    ShimmerBox(
+                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                }
+            )
+
+            val labels = item.audios
+                .map { audioLabel(it) }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .take(2)
+
+            if (labels.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    labels.forEach { label ->
+                        EpisodeBadge(label)
+                    }
+                }
+            }
+        }
+
+        Text(
+            text = item.title,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                lineHeight = 16.sp
+            ),
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 7.dp)
+        )
+
+        val episodeText = item.episodeLabel
+            ?: item.episodeCode?.takeIf { it.isNotBlank() }?.let { "EP $it" }
+        if (!episodeText.isNullOrBlank()) {
+            Text(
+                text = episodeText,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.sp
+                ),
+                color = Color.White.copy(alpha = 0.68f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 3.dp)
+            )
+        }
+    }
+}
+
+private fun audioLabel(audio: String): String = when (audio.lowercase()) {
+    "dub", "dubbed", "dublado" -> "DUB"
+    "leg", "sub", "subbed", "legendado" -> "LEG"
+    "original" -> "ORIG"
+    else -> audio.uppercase()
+}
+
+@Composable
+private fun EpisodeBadge(label: String) {
+    val background = when (label) {
+        "DUB" -> Color(0xFF1F7A5A)
+        "LEG" -> Color(0xFF8A6A22)
+        else -> Color(0xFF3A3A3F)
+    }
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 9.sp,
+            lineHeight = 10.sp
+        ),
+        color = Color.White,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(3.dp))
+            .background(background)
+            .padding(horizontal = 5.dp, vertical = 2.dp)
+    )
+}
+
+@Composable
+private fun EpisodesShimmerRow(
+    modifier: Modifier = Modifier
+) {
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        items(3) {
+            Column(modifier = Modifier.width(166.dp)) {
+                ShimmerBox(
+                    modifier = Modifier.fillMaxWidth().height(94.dp),
+                    shape = RoundedCornerShape(8.dp)
+                )
+                ShimmerBox(
+                    modifier = Modifier.padding(top = 8.dp).width(128.dp).height(13.dp),
+                    shape = RoundedCornerShape(4.dp)
+                )
+                ShimmerBox(
+                    modifier = Modifier.padding(top = 6.dp).width(52.dp).height(10.dp),
+                    shape = RoundedCornerShape(4.dp)
+                )
             }
         }
     }

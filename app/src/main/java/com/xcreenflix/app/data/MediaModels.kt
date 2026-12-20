@@ -24,7 +24,11 @@ data class MediaItem(
     val kind: MediaKind,
     val rating: Double,
     val year: String?,
-    val originalLanguage: String?
+    val originalLanguage: String?,
+    val episodeCode: String? = null,
+    val episodeLabel: String? = null,
+    val episodeStillPath: String? = null,
+    val audios: List<String> = emptyList()
 ) {
     val posterUrl: String?
         get() = imageUrl(posterPath, "w500")
@@ -32,6 +36,10 @@ data class MediaItem(
     val backdropUrl: String?
         get() = imageUrl(backdropPath, "w1280")
             ?: imageUrl(posterPath, "w780")
+
+    val episodeStillUrl: String?
+        get() = imageUrl(episodeStillPath, "w780")
+            ?: imageUrl(posterPath, "w500")
 
     private fun imageUrl(path: String?, size: String): String? {
         val value = path?.takeIf { it.isNotBlank() } ?: return null
