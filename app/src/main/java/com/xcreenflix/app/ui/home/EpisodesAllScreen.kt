@@ -332,7 +332,6 @@ fun EpisodesAllScreen(
                     page = state.page,
                     totalPages = state.totalPages,
                     loading = state.loading,
-                    contentMode = !isEpisodes,
                     onPrev = onPrev,
                     onNext = onNext
                 )
@@ -519,7 +518,7 @@ private fun ContentGridCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(2f / 3f)
+                .aspectRatio(0.625f)
                 .clip(shape)
                 .background(XfSurface)
                 .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
@@ -578,16 +577,18 @@ private fun ContentGridCard(
                 maxLines = 1
             )
             if (audio != null) {
+                Spacer(Modifier.width(3.dp))
                 Text(
-                    text = "  |  ",
+                    text = "|",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontSize = 9.sp,
                         lineHeight = 11.sp,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = Color.White.copy(alpha = 0.45f),
+                    color = Color.White.copy(alpha = 0.55f),
                     maxLines = 1
                 )
+                Spacer(Modifier.width(3.dp))
                 Text(
                     text = audio,
                     style = MaterialTheme.typography.labelSmall.copy(
@@ -652,7 +653,6 @@ private fun EpisodesPagerBar(
     page: Int,
     totalPages: Int,
     loading: Boolean,
-    contentMode: Boolean,
     onPrev: () -> Unit,
     onNext: () -> Unit
 ) {
@@ -669,7 +669,6 @@ private fun EpisodesPagerBar(
             text = "Voltar",
             icon = Icons.Rounded.ChevronLeft,
             primary = false,
-            accentRed = false,
             iconAfter = false,
             enabled = page > 1 && !loading,
             onClick = onPrev,
@@ -677,18 +676,7 @@ private fun EpisodesPagerBar(
         )
 
         Column(
-            modifier = if (contentMode) {
-                Modifier
-                    .clip(RoundedCornerShape(50))
-                    .border(
-                        width = 1.dp,
-                        color = Color.White.copy(alpha = 0.18f),
-                        shape = RoundedCornerShape(50)
-                    )
-                    .padding(horizontal = 9.dp, vertical = 6.dp)
-            } else {
-                Modifier.padding(horizontal = 6.dp)
-            },
+            modifier = Modifier.padding(horizontal = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -716,10 +704,9 @@ private fun EpisodesPagerBar(
         }
 
         PagerButton(
-            text = if (contentMode) "Avançar" else "Próximo",
+            text = "Próximo",
             icon = Icons.Rounded.ChevronRight,
             primary = true,
-            accentRed = contentMode,
             iconAfter = true,
             enabled = page < totalPages && !loading,
             onClick = onNext,
@@ -733,7 +720,6 @@ private fun PagerButton(
     text: String,
     icon: ImageVector,
     primary: Boolean,
-    accentRed: Boolean,
     iconAfter: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -741,13 +727,11 @@ private fun PagerButton(
 ) {
     val shape = RoundedCornerShape(12.dp)
     val background = when {
-        primary && accentRed -> if (enabled) XfRed else XfRed.copy(alpha = 0.32f)
         primary -> if (enabled) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.06f)
         else -> Color(0xFF151518)
     }
     val contentColor = if (enabled) Color.White else Color.White.copy(alpha = 0.32f)
     val borderColor = when {
-        primary && accentRed -> Color.Transparent
         primary && enabled -> Color.White.copy(alpha = 0.35f)
         primary -> Color.White.copy(alpha = 0.10f)
         enabled -> Color.White.copy(alpha = 0.16f)
