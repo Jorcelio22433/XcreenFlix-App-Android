@@ -80,7 +80,7 @@ fun XcreenItemDto.toMediaItem(fallbackKind: MediaKind): MediaItem? {
             }
         } else null,
         episodeStillPath = if (episode != null) still ?: episode.poster ?: poster else null,
-        audios = if (episode != null) audios else emptyList()
+        audios = audios
     )
 }
 

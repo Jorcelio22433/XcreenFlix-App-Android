@@ -34,7 +34,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -506,27 +505,12 @@ private fun PosterCard(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            AudioPills(audios = item.audios)
+            Spacer(Modifier.weight(1f))
             Text(
                 text = item.yearLabel,
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
                 color = XfMuted,
-                maxLines = 1
-            )
-            Spacer(Modifier.weight(1f))
-            Icon(
-                imageVector = Icons.Rounded.Star,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(11.dp)
-            )
-            Spacer(Modifier.width(2.dp))
-            Text(
-                text = item.ratingLabel,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                color = Color.White,
                 maxLines = 1
             )
         }
@@ -574,7 +558,7 @@ private fun TopTenCard(
                     .background(XfSurface)
                     .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
             ) {
-                PosterArtwork(item = item, showRating = false)
+                PosterArtwork(item = item)
             }
             Text(
                 text = rank.toString(),
@@ -588,12 +572,6 @@ private fun TopTenCard(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(start = 5.dp, bottom = 2.dp)
-            )
-            RatingPill(
-                item = item,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(7.dp)
             )
         }
         Spacer(Modifier.height(14.dp))
@@ -612,19 +590,11 @@ private fun TopTenCard(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            AudioPills(audios = item.audios)
+            Spacer(Modifier.weight(1f))
             Text(
                 text = item.yearLabel,
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                color = XfMuted,
-                maxLines = 1
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = item.kind.label,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold
-                ),
                 color = XfMuted,
                 maxLines = 1
             )
@@ -634,8 +604,7 @@ private fun TopTenCard(
 
 @Composable
 private fun BoxScope.PosterArtwork(
-    item: MediaItem,
-    showRating: Boolean = true
+    item: MediaItem
 ) {
     SubcomposeAsyncImage(
         model = ImageRequest.Builder(LocalContext.current)
@@ -675,50 +644,55 @@ private fun BoxScope.PosterArtwork(
             .align(Alignment.TopStart)
             .padding(7.dp)
     )
-    if (showRating) {
-        RatingPill(
-            item = item,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(7.dp)
-        )
+}
+
+@Composable
+private fun AudioPills(
+    audios: List<String>,
+    modifier: Modifier = Modifier
+) {
+    val labels = audios
+        .map { audioLabel(it) }
+        .filter { it.isNotBlank() }
+        .distinct()
+        .take(2)
+    if (labels.isEmpty()) return
+
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        labels.forEach { label ->
+            AudioTag(label)
+        }
     }
 }
 
 @Composable
-private fun RatingPill(
-    item: MediaItem,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(50))
-            .background(Color(0xCC0A0A0C))
-            .border(
-                width = 1.dp,
-                color = Color.White.copy(alpha = 0.16f),
-                shape = RoundedCornerShape(50)
-            )
-            .padding(horizontal = 6.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Star,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(10.dp)
-        )
-        Spacer(Modifier.width(2.dp))
-        Text(
-            text = item.ratingLabel,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 9.5.sp,
-                letterSpacing = 0.2.sp
-            ),
-            color = Color.White,
-            maxLines = 1
-        )
+private fun AudioTag(label: String) {
+    val color = when (label) {
+        "DUB" -> Color(0xFF7BD36B)
+        "LEG" -> Color(0xFF4FD1C5)
+        else -> Color.White.copy(alpha = 0.84f)
     }
+    val shape = RoundedCornerShape(50)
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontSize = 9.sp,
+            lineHeight = 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.3.sp
+        ),
+        color = color,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(shape)
+            .background(color.copy(alpha = 0.12f))
+            .border(1.dp, color.copy(alpha = 0.62f), shape)
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+    )
 }
 
 @Composable
