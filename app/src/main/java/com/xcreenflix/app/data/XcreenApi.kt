@@ -52,6 +52,7 @@ fun XcreenItemDto.toMediaItem(fallbackKind: MediaKind): MediaItem? {
         "anime" -> MediaKind.ANIME
         "novela" -> MediaKind.NOVELA
         "dorama" -> MediaKind.DORAMA
+        "tokusatsu", "tokusatsus" -> MediaKind.TOKUSATSU
         else -> fallbackKind
     }
 
@@ -91,6 +92,12 @@ interface XcreenApi {
     @GET("api/list")
     suspend fun list(
         @Query("list") list: String,
+        @Query("page") page: Int = 1
+    ): XcreenListResponse
+
+    @GET("api/search")
+    suspend fun search(
+        @Query("q") query: String,
         @Query("page") page: Int = 1
     ): XcreenListResponse
 }

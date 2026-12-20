@@ -501,14 +501,19 @@ private fun EpisodeListCard(
 }
 
 @Composable
-private fun ContentGridCard(
+internal fun ContentGridCard(
     item: MediaItem,
     onClick: () -> Unit
 ) {
     val shape = RoundedCornerShape(8.dp)
-    val audio = item.audios
+    val audioLabels = item.audios
         .map { listAudioLabel(it) }
-        .firstOrNull { it.isNotBlank() }
+        .filter { it.isNotBlank() }
+        .distinct()
+    val audio = when {
+        audioLabels.contains("DUB") && audioLabels.contains("LEG") -> "DUAL"
+        else -> audioLabels.firstOrNull()
+    }
 
     Column(
         modifier = Modifier
@@ -596,7 +601,11 @@ private fun ContentGridCard(
                         lineHeight = 11.sp,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = if (audio == "DUB") Color(0xFF8FD16A) else Color(0xFFE0B040),
+                    color = when (audio) {
+                        "DUB" -> Color(0xFF8FD16A)
+                        "DUAL" -> Color(0xFFFF9F43)
+                        else -> Color(0xFFE0B040)
+                    },
                     maxLines = 1
                 )
             }
@@ -649,7 +658,7 @@ private fun ListAudioBadge(
 }
 
 @Composable
-private fun EpisodesPagerBar(
+internal fun EpisodesPagerBar(
     page: Int,
     totalPages: Int,
     loading: Boolean,
@@ -780,7 +789,7 @@ private fun PagerButton(
 }
 
 @Composable
-private fun ColumnScope.EpisodesAllError(onRetry: () -> Unit) {
+internal fun ColumnScope.EpisodesAllError(onRetry: () -> Unit) {
     Column(
         modifier = Modifier
             .weight(1f)
@@ -816,7 +825,7 @@ private fun ColumnScope.EpisodesAllError(onRetry: () -> Unit) {
 }
 
 @Composable
-private fun PageLoadError(onRetry: () -> Unit) {
+internal fun PageLoadError(onRetry: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Row(
         modifier = Modifier
@@ -848,7 +857,7 @@ private fun PageLoadError(onRetry: () -> Unit) {
  * (3, 4, 5 e 6 lóbulos), com um leve pulsar. Branco por padrão.
  */
 @Composable
-private fun MorphingLoader(
+internal fun MorphingLoader(
     modifier: Modifier = Modifier,
     diameter: Dp = 56.dp,
     color: Color = Color.White
@@ -899,7 +908,7 @@ private fun MorphingLoader(
 
 /** Cada card sobe e surge com atraso crescente; o atraso para de crescer a partir do 9º. */
 @Composable
-private fun CardEntrance(
+internal fun CardEntrance(
     index: Int,
     animate: Boolean,
     content: @Composable () -> Unit

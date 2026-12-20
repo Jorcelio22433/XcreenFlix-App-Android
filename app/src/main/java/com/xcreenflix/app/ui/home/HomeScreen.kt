@@ -1,5 +1,7 @@
 package com.xcreenflix.app.ui.home
 
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExitTransition
@@ -59,8 +61,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
@@ -94,10 +102,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -110,7 +121,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -145,20 +158,56 @@ fun HomeRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var allSectionId by rememberSaveable { mutableStateOf<String?>(null) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var searchResultsQuery by rememberSaveable { mutableStateOf<String?>(null) }
     val allSection = allSectionId?.let { id -> homeSectionSpecs.firstOrNull { it.id == id } }
 
-    if (allSection != null) {
-        EpisodesAllRoute(
-            sectionId = allSection.id,
-            title = allSection.title,
-            onBack = { allSectionId = null }
-        )
-    } else {
-        HomeScreen(
-            state = state,
-            onRetry = { viewModel.load(force = true) },
-            onOpenSectionAll = { section -> allSectionId = section.id }
-        )
+    when {
+        allSection != null -> {
+            EpisodesAllRoute(
+                sectionId = allSection.id,
+                title = allSection.title,
+                onBack = { allSectionId = null }
+            )
+        }
+
+        searchResultsQuery != null -> {
+            SearchResultsRoute(
+                query = searchResultsQuery.orEmpty(),
+                onBack = { searchResultsQuery = null }
+            )
+        }
+
+        else -> {
+            BackHandler(enabled = searchOpen) {
+                searchOpen = false
+                searchQuery = ""
+            }
+            HomeScreen(
+                state = state,
+                onRetry = { viewModel.load(force = true) },
+                onOpenSectionAll = { section -> allSectionId = section.id },
+                searchActive = searchOpen,
+                searchQuery = searchQuery,
+                onSearchClick = {
+                    searchOpen = true
+                    searchQuery = ""
+                },
+                onSearchQueryChange = { searchQuery = it },
+                onSearchClose = {
+                    searchOpen = false
+                    searchQuery = ""
+                },
+                onSearchSubmit = { query ->
+                    val trimmed = query.trim()
+                    if (trimmed.isNotEmpty()) {
+                        searchQuery = trimmed
+                        searchResultsQuery = trimmed
+                    }
+                }
+            )
+        }
     }
 }
 
@@ -168,6 +217,12 @@ fun HomeScreen(
     onRetry: () -> Unit,
     onRefresh: () -> Unit = onRetry,
     onOpenSectionAll: (HomeSectionSpec) -> Unit = {},
+    searchActive: Boolean = false,
+    searchQuery: String = "",
+    onSearchClick: () -> Unit = {},
+    onSearchQueryChange: (String) -> Unit = {},
+    onSearchClose: () -> Unit = {},
+    onSearchSubmit: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -370,11 +425,21 @@ fun HomeScreen(
                 .padding(top = 58.dp)
         )
 
-        HomeTopBar(
-            modifier = Modifier.align(Alignment.TopCenter),
-            onSettingsClick = { showSoon("Definições na próxima etapa.") },
-            onSearchClick = { showSoon("Pesquisa na próxima etapa.") }
-        )
+        if (searchActive) {
+            HomeSearchBar(
+                query = searchQuery,
+                onQueryChange = onSearchQueryChange,
+                onBack = onSearchClose,
+                onSubmit = onSearchSubmit,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+        } else {
+            HomeTopBar(
+                modifier = Modifier.align(Alignment.TopCenter),
+                onSettingsClick = { showSoon("Definições na próxima etapa.") },
+                onSearchClick = onSearchClick
+            )
+        }
 
         BottomNav(
             modifier = Modifier.align(Alignment.BottomCenter),
@@ -1055,6 +1120,91 @@ private fun HeroDots(
 // ============================================================
 
 /** Barra de cima transparente: definições à esquerda, pesquisa à direita. Sem título. */
+@Composable
+private fun HomeSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onBack: () -> Unit,
+    onSubmit: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+        keyboard?.show()
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TopBarIcon(
+            icon = Icons.AutoMirrored.Rounded.ArrowBack,
+            description = "Voltar",
+            onClick = onBack
+        )
+
+        BasicTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.titleMedium.copy(
+                color = Color.White,
+                fontWeight = FontWeight.Medium,
+                fontSize = 18.sp
+            ),
+            cursorBrush = SolidColor(XfRed),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(
+                onSearch = {
+                    keyboard?.hide()
+                    onSubmit(query)
+                }
+            ),
+            modifier = Modifier
+                .weight(1f)
+                .focusRequester(focusRequester)
+                .padding(horizontal = 8.dp),
+            decorationBox = { innerTextField ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = "Pesquisar",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 18.sp
+                            ),
+                            color = XfMuted.copy(alpha = 0.85f)
+                        )
+                    }
+                    innerTextField()
+                }
+            }
+        )
+
+        TopBarIcon(
+            icon = Icons.Rounded.Mic,
+            description = "Pesquisar por voz",
+            onClick = {
+                Toast.makeText(context, "Pesquisa por voz em breve.", Toast.LENGTH_SHORT).show()
+            }
+        )
+        TopBarIcon(
+            icon = Icons.Rounded.History,
+            description = "Histórico",
+            onClick = {
+                Toast.makeText(context, "Histórico em breve.", Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+}
+
 @Composable
 fun HomeTopBar(
     modifier: Modifier = Modifier,

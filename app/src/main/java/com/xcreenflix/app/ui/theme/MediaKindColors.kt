@@ -9,4 +9,5 @@ fun MediaKind.tint(): Color = when (this) {
     MediaKind.ANIME -> Color(0xFFFFE14D)
     MediaKind.DORAMA -> Color(0xFFFF8FB1)
     MediaKind.NOVELA -> Color(0xFFC79BFF)
+    MediaKind.TOKUSATSU -> Color(0xFFFFA45B)
 }

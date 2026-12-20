@@ -96,4 +96,19 @@ class HomeRepository(
             totalPages = totalPages
         )
     }
+
+    suspend fun search(query: String, page: Int): EpisodesPage {
+        val response = xcreenApi.search(query = query, page = page)
+        val items = response.items
+            .mapNotNull { it.toMediaItem(MediaKind.MOVIE) }
+            .filter { !it.posterPath.isNullOrBlank() }
+            .distinctBy { it.id }
+        val totalPages = response.totalPages.takeIf { it > 0 }
+            ?: ((response.total + 17) / 18).coerceAtLeast(1)
+        return EpisodesPage(
+            items = items,
+            page = page.coerceAtLeast(1),
+            totalPages = totalPages
+        )
+    }
 }

@@ -7,7 +7,8 @@ enum class MediaKind(val label: String) {
     SERIES("Série"),
     ANIME("Anime"),
     DORAMA("Dorama"),
-    NOVELA("Novela")
+    NOVELA("Novela"),
+    TOKUSATSU("Tokusatsu")
 }
 
 enum class SectionStyle {
