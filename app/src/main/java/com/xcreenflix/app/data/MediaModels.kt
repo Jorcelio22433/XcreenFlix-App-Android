@@ -41,17 +41,29 @@ data class MediaItem(
         get() = imageUrl(backdropPath, "w1280")
             ?: imageUrl(posterPath, "w780")
 
+    val backdropHighUrl: String?
+        get() = imageUrl(backdropPath, "original")
+            ?: imageUrl(posterPath, "original")
+
     val episodeStillUrl: String?
         get() = imageUrl(episodeStillPath, "w780")
             ?: imageUrl(posterPath, "w500")
 
     private fun imageUrl(path: String?, size: String): String? {
         val value = path?.takeIf { it.isNotBlank() } ?: return null
-        return if (value.startsWith("http://") || value.startsWith("https://")) {
-            value
-        } else {
-            "https://image.tmdb.org/t/p/$size$value"
+        if (value.startsWith("http://") || value.startsWith("https://")) {
+            val match = TMDB_IMAGE_PATTERN.matchEntire(value)
+            return if (match != null) {
+                "${match.groupValues[1]}$size/${match.groupValues[3]}"
+            } else {
+                value
+            }
         }
+        return "https://image.tmdb.org/t/p/$size$value"
+    }
+
+    private companion object {
+        val TMDB_IMAGE_PATTERN = Regex("""^(https://image\.tmdb\.org/t/p/)([^/]+)/(.+)$""")
     }
 
     val ratingLabel: String
@@ -143,6 +155,7 @@ data class MediaDetail(
     val seasons: List<SeasonInfo> = emptyList(),
     val episodes: List<MediaItem> = emptyList(),
     val certification: String? = null,
+    val defaultSeason: Int? = null,
     val runtime: Int? = null,
     val tmdbId: String? = null,
     val directors: List<String> = emptyList(),

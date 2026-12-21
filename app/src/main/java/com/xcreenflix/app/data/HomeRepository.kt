@@ -113,15 +113,15 @@ class HomeRepository(
         )
     }
 
-    suspend fun loadDetails(item: MediaItem): MediaDetail {
+    suspend fun loadDetails(item: MediaItem, season: Int? = null): MediaDetail {
         val slug = item.slug?.takeIf { it.isNotBlank() }
             ?: return MediaDetail(item = item)
 
-        val kindQuery = when (item.kind) {
-            MediaKind.MOVIE -> null
-            else -> item.kind.name.lowercase()
-        }
-        val response = xcreenApi.details(slug = slug, kind = kindQuery)
+        val response = xcreenApi.details(
+            slug = slug,
+            kind = detailsKindQuery(item.kind),
+            season = season
+        )
         val d = response.item ?: throw IllegalStateException("Detalhes indisponíveis.")
 
         val detailItem = MediaItem(
@@ -193,6 +193,8 @@ class HomeRepository(
             seasons = seasons,
             episodes = episodes,
             certification = d.certification?.takeIf { it.isNotBlank() },
+            defaultSeason = response.season?.takeIf { it > 0 }
+                ?: seasons.firstOrNull()?.number,
             runtime = d.runtime.takeIf { it > 0 },
             tmdbId = tmdbId,
             directors = d.directors.filter { it.isNotBlank() },
@@ -239,5 +241,22 @@ class HomeRepository(
             page = page.coerceAtLeast(1),
             totalPages = totalPages
         )
+    }
+
+    suspend fun loadSeasonEpisodes(item: MediaItem, season: Int): List<MediaItem> {
+        val slug = item.slug?.takeIf { it.isNotBlank() } ?: return emptyList()
+        val response = xcreenApi.details(
+            slug = slug,
+            kind = detailsKindQuery(item.kind),
+            season = season
+        )
+        return response.episodes
+            .mapNotNull { it.toMediaItem(item.kind) }
+            .distinctBy { it.id }
+    }
+
+    private fun detailsKindQuery(kind: MediaKind): String? = when (kind) {
+        MediaKind.MOVIE -> null
+        else -> kind.name.lowercase()
     }
 }

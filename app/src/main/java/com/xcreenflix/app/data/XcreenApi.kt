@@ -155,7 +155,8 @@ interface XcreenApi {
     @GET("api/details")
     suspend fun details(
         @Query("slug") slug: String,
-        @Query("kind") kind: String? = null
+        @Query("kind") kind: String? = null,
+        @Query("season") season: Int? = null
     ): XcreenDetailsResponse
 }
 

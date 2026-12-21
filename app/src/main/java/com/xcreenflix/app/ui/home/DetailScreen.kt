@@ -1,5 +1,23 @@
 package com.xcreenflix.app.ui.home
 
+import androidx.compose.ui.draw.blur
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.animation.animateContentSize
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.LinearEasing
+import kotlinx.coroutines.delay
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.Crossfade
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ExperimentalMaterial3Api
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -92,20 +110,54 @@ fun DetailRoute(
     var error by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<MediaDetail?>(null) }
     var recommendations by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var selectedSeason by remember(item.id) { mutableStateOf<Int?>(null) }
+    var seasonEpisodes by remember(item.id) { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var seasonLoading by remember(item.id) { mutableStateOf(false) }
+    var seasonError by remember(item.id) { mutableStateOf(false) }
+    var seasonRetryToken by remember(item.id) { mutableIntStateOf(0) }
 
     LaunchedEffect(item.id, item.slug, retryToken) {
         loading = true
         error = false
         detail = null
         recommendations = emptyList()
+        selectedSeason = null
+        seasonEpisodes = emptyList()
+        seasonLoading = false
+        seasonError = false
         try {
-            detail = repository.loadDetails(item)
+            val loaded = repository.loadDetails(item)
+            detail = loaded
+            selectedSeason = loaded.defaultSeason ?: loaded.seasons.firstOrNull()?.number
+            seasonEpisodes = loaded.episodes
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             error = true
         } finally {
             loading = false
+        }
+    }
+
+    LaunchedEffect(selectedSeason, detail?.item?.slug, seasonRetryToken) {
+        val loaded = detail ?: return@LaunchedEffect
+        val target = selectedSeason ?: return@LaunchedEffect
+        if (target == loaded.defaultSeason) {
+            seasonEpisodes = loaded.episodes
+            seasonLoading = false
+            seasonError = false
+            return@LaunchedEffect
+        }
+        seasonLoading = true
+        seasonError = false
+        try {
+            seasonEpisodes = repository.loadSeasonEpisodes(item, target)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            seasonError = true
+        } finally {
+            seasonLoading = false
         }
     }
 
@@ -124,6 +176,12 @@ fun DetailRoute(
         detail != null -> DetailScreen(
             detail = detail!!,
             recommendations = recommendations,
+            selectedSeason = selectedSeason,
+            seasonEpisodes = seasonEpisodes,
+            seasonLoading = seasonLoading,
+            seasonError = seasonError,
+            onSelectSeason = { selectedSeason = it },
+            onRetrySeason = { seasonRetryToken += 1 },
             onBack = onBack,
             onPlayClick = {
                 Toast.makeText(context, "Reprodutor em breve.", Toast.LENGTH_SHORT).show()
@@ -151,43 +209,46 @@ private fun DetailLoadingScreen(
     item: MediaItem,
     onBack: () -> Unit
 ) {
+    // a imagem aparece primeiro e o "vidro" surge por cima
+    val glass = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        glass.animateTo(1f, tween(700, delayMillis = 250))
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(400.dp)
-                .background(XfSurface)
-        ) {
-            val backdrop = item.backdropUrl
-            if (!backdrop.isNullOrBlank()) {
-                SubcomposeAsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
-                        .data(backdrop)
-                        .crossfade(true)
-                        .build(),
-                    contentDescription = item.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                    loading = { ShimmerBox(modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(0.dp)) },
-                    error = { ShimmerBox(modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(0.dp)) }
-                )
-            }
-            Box(
+        val image = item.backdropHighUrl?.takeIf { it.isNotBlank() } ?: item.posterUrl
+        if (!image.isNullOrBlank()) {
+            SubcomposeAsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(image)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = item.title,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.45f),
-                            0.55f to Color.Black.copy(alpha = 0.45f),
-                            1f to Color.Black
-                        )
-                    )
+                    .fillMaxSize()
+                    .blur((12f * glass.value).dp) // o desfoque só existe no Android 12+
             )
         }
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .graphicsLayer { alpha = glass.value }
+                .background(Color.Black.copy(alpha = 0.45f))
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.14f),
+                            Color.White.copy(alpha = 0.04f),
+                            Color.White.copy(alpha = 0.10f)
+                        )
+                    )
+                )
+        )
         MorphingLoader(
             modifier = Modifier.align(Alignment.Center)
         )
@@ -294,10 +355,17 @@ private fun GlassIconButton(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DetailScreen(
     detail: MediaDetail,
     recommendations: List<MediaItem>,
+    selectedSeason: Int?,
+    seasonEpisodes: List<MediaItem>,
+    seasonLoading: Boolean,
+    seasonError: Boolean,
+    onSelectSeason: (Int) -> Unit,
+    onRetrySeason: () -> Unit,
     onBack: () -> Unit,
     onPlayClick: () -> Unit,
     onItemClick: (MediaItem) -> Unit = {},
@@ -306,34 +374,21 @@ private fun DetailScreen(
     val item = detail.item
     val context = LocalContext.current
     val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
-    var selectedSeason by remember(item.id) { mutableStateOf<Int?>(null) }
+    var showSeasons by remember(item.id) { mutableStateOf(false) }
+    var showEpisodes by remember(item.id) { mutableStateOf(false) }
     var isFavorite by remember(item.id) { mutableStateOf(false) }
-
-    LaunchedEffect(detail.seasons) {
-        if (selectedSeason == null) {
-            selectedSeason = detail.seasons.firstOrNull()?.number
-        }
-    }
 
     val crew: List<CastMember> = remember(detail.cast, detail.directors) {
         detail.cast + detail.directors.map { CastMember(name = it, character = "Direção") }
     }
     val hasCrew = crew.isNotEmpty()
     val hasRecommendations = recommendations.isNotEmpty()
-    val episodesHeaderIndex = 2 + (if (hasCrew) 1 else 0) + (if (hasRecommendations) 1 else 0)
-    val seasonEpisodes = if (selectedSeason == null) {
-        detail.episodes
-    } else {
-        detail.episodes
-            .filter { it.seasonNumber == selectedSeason }
-            .ifEmpty { detail.episodes }
-    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
+            .then(entrance())
     ) {
         LazyColumn(
             state = listState,
@@ -361,32 +416,16 @@ private fun DetailScreen(
 
             if (hasRecommendations) {
                 item(key = "recommendations") {
-                    RecommendationsSection(
-                        items = recommendations,
-                        onItemClick = onItemClick,
-                        onSeeAllClick = onSeeAllRecommendations
-                    )
+                    Box(modifier = entrance(delayMillis = 300)) {
+                        RecommendationsSection(
+                            items = recommendations,
+                            onItemClick = onItemClick,
+                            onSeeAllClick = onSeeAllRecommendations
+                        )
+                    }
                 }
             }
 
-            if (detail.episodes.isNotEmpty()) {
-                item(key = "episodes-header") {
-                    SeasonsHeader(
-                        seasons = detail.seasons,
-                        selectedSeason = selectedSeason,
-                        onSelectSeason = { selectedSeason = it }
-                    )
-                }
-                itemsIndexed(
-                    items = seasonEpisodes,
-                    key = { index, episode -> "ep-${episode.id}-$index" }
-                ) { _, episode ->
-                    EpisodeListCard(
-                        item = episode,
-                        onClick = onPlayClick
-                    )
-                }
-            }
         }
 
         Row(
@@ -401,50 +440,32 @@ private fun DetailScreen(
                     )
                 )
                 .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+                .padding(horizontal = 14.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(52.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.14f))
-                    .border(1.dp, Color.White.copy(alpha = 0.32f), RoundedCornerShape(50))
-                    .clickable {
-                        if (detail.episodes.isNotEmpty()) {
-                            scope.launch { listState.animateScrollToItem(episodesHeaderIndex) }
-                        } else {
-                            onPlayClick()
-                        }
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = if (detail.episodes.isNotEmpty()) "Ver temporadas" else "Assistir",
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
-                    ),
-                    color = Color.White
-                )
-                Spacer(Modifier.width(10.dp))
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(Color.White),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        tint = XfRed,
-                        modifier = Modifier.size(17.dp)
+            if (detail.seasons.isNotEmpty() || detail.episodes.isNotEmpty()) {
+                if (detail.seasons.isNotEmpty()) {
+                    DetailPillButton(
+                        text = detail.seasons.firstOrNull { it.number == selectedSeason }?.name
+                            ?: detail.seasons.firstOrNull()?.name
+                            ?: "Temporada",
+                        showPlayIcon = false,
+                        modifier = Modifier.weight(1f),
+                        onClick = { showSeasons = true }
                     )
                 }
+                DetailPillButton(
+                    text = "Ver episódios",
+                    modifier = Modifier.weight(1f),
+                    onClick = { showEpisodes = true }
+                )
+            } else {
+                DetailPillButton(
+                    text = "Assistir",
+                    modifier = Modifier.weight(1f),
+                    onClick = onPlayClick
+                )
             }
 
             DetailCircleAction(
@@ -454,6 +475,176 @@ private fun DetailScreen(
                     Toast.makeText(context, "Download em breve.", Toast.LENGTH_SHORT).show()
                 }
             )
+        }
+    }
+
+    if (showSeasons) {
+        ModalBottomSheet(
+            onDismissRequest = { showSeasons = false },
+            containerColor = Color(0xFF141417)
+        ) {
+            SheetShimmer(rows = detail.seasons.size, rowHeight = 52.dp, loading = false) {
+                LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                    itemsIndexed(detail.seasons) { _, season ->
+                        Text(
+                            text = season.name,
+                            color = if (season.number == selectedSeason) XfRed else Color.White,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onSelectSeason(season.number)
+                                    showSeasons = false
+                                    showEpisodes = true
+                                }
+                                .padding(horizontal = 24.dp, vertical = 16.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showEpisodes) {
+        ModalBottomSheet(
+            onDismissRequest = { showEpisodes = false },
+            containerColor = Color.Black
+        ) {
+            SheetShimmer(
+                rows = seasonEpisodes.size,
+                rowHeight = 90.dp,
+                loading = seasonLoading
+            ) {
+                if (seasonError) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "Não foi possível carregar os episódios desta temporada.",
+                            color = Color.White,
+                            fontSize = 14.sp
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Button(
+                            onClick = onRetrySeason,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = XfRed,
+                                contentColor = Color.White
+                            ),
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text("Tentar novamente")
+                        }
+                    }
+                } else if (seasonEpisodes.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 36.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Sem episódios nesta temporada.",
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontSize = 14.sp
+                        )
+                    }
+                } else {
+                    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                        itemsIndexed(
+                            items = seasonEpisodes,
+                            key = { index, episode -> "ep-${episode.id}-$index" }
+                        ) { _, episode ->
+                            EpisodeListCard(
+                                item = episode,
+                                onClick = {
+                                    showEpisodes = false
+                                    onPlayClick()
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetShimmer(
+    rows: Int,
+    rowHeight: Dp,
+    loading: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    Crossfade(targetState = loading, animationSpec = tween(350), label = "sheet") { isLoading ->
+        if (isLoading) {
+            Column(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+                repeat(rows.coerceIn(1, 6)) {
+                    BlackShimmer(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                            .height(rowHeight),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                }
+            }
+        } else {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun DetailPillButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    showPlayIcon: Boolean = true
+) {
+    val shape = RoundedCornerShape(50)
+    Row(
+        modifier = modifier
+            .height(52.dp)
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.14f))
+            .border(1.dp, Color.White.copy(alpha = 0.32f), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleSmall.copy(
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp
+            ),
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        if (showPlayIcon) {
+            Spacer(Modifier.width(6.dp))
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(Color.White),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    tint = XfRed,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
         }
     }
 }
@@ -486,7 +677,7 @@ private fun DetailHeader(
             .fillMaxWidth()
             .height(400.dp)
     ) {
-        val backdrop = item.backdropUrl
+        val backdrop = item.backdropHighUrl
         if (!backdrop.isNullOrBlank()) {
             SubcomposeAsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
@@ -558,17 +749,9 @@ private fun DetailHeader(
 private fun DetailInfo(detail: MediaDetail) {
     val overview = detail.item.overview
     if (overview.isBlank()) return
-    Text(
+    SynopsisCard(
         text = overview,
-        style = MaterialTheme.typography.bodyMedium.copy(
-            fontSize = 14.5.sp,
-            lineHeight = 21.sp
-        ),
-        color = Color.White.copy(alpha = 0.84f),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp)
-            .padding(top = 4.dp)
+        modifier = Modifier.padding(horizontal = 18.dp).padding(top = 4.dp)
     )
 }
 
@@ -641,7 +824,7 @@ private fun CastSection(crew: List<CastMember>) {
             .padding(top = 24.dp)
     ) {
         Text(
-            text = "Cast & Crew",
+            text = "Personagens",
             style = MaterialTheme.typography.titleLarge.copy(
                 fontWeight = FontWeight.Bold,
                 fontSize = 18.sp
@@ -727,145 +910,171 @@ private fun CastPlaceholder() {
 }
 
 @Composable
-private fun SeasonsHeader(
-    seasons: List<com.xcreenflix.app.data.SeasonInfo>,
-    selectedSeason: Int?,
-    onSelectSeason: (Int) -> Unit
+private fun EpisodeListCard(
+    item: MediaItem,
+    onClick: () -> Unit
 ) {
+    val context = LocalContext.current
+    val shape = RoundedCornerShape(14.dp)
+    var expanded by rememberSaveable(item.id) { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 26.dp, bottom = 6.dp)
+            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .clip(shape)
+            .background(Color(0xFF232326))
+            .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
+            .animateContentSize()
+            .padding(8.dp)
     ) {
-        Text(
-            text = "Temporadas e episódios",
-            style = MaterialTheme.typography.titleLarge.copy(
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp
-            ),
-            color = Color.White,
-            modifier = Modifier.padding(horizontal = 18.dp)
-        )
-        if (seasons.size > 1) {
-            Row(
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp)
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .width(104.dp)
+                    .aspectRatio(16f / 10f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onClick),
+                contentAlignment = Alignment.Center
             ) {
-                seasons.forEach { season ->
-                    val selected = season.number == selectedSeason
-                    val shape = RoundedCornerShape(50)
-                    Text(
-                        text = season.name,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp
-                        ),
-                        color = if (selected) Color.White else Color.White.copy(alpha = 0.68f),
-                        modifier = Modifier
-                            .clip(shape)
-                            .background(if (selected) XfRed else Color(0xFF1D1D21))
-                            .border(
-                                1.dp,
-                                if (selected) XfRed else Color.White.copy(alpha = 0.12f),
-                                shape
-                            )
-                            .clickable { onSelectSeason(season.number) }
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                val still = item.episodeStillUrl ?: item.posterUrl
+                if (!still.isNullOrBlank()) {
+                    SubcomposeAsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .data(still)
+                            .crossfade(true)
+                            .build(),
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                        loading = { BlackShimmer(modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(0.dp)) },
+                        error = { BlackShimmer(modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(0.dp)) }
                     )
+                } else {
+                    BlackShimmer(modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(0.dp))
                 }
             }
+            Column(modifier = Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                Text(
+                    text = item.episodeLabel ?: item.episodeCode?.let { "EP $it" } ?: "Episódio",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = item.title,
+                    color = XfMuted,
+                    fontSize = 11.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            EpisodeIconButton(Icons.Rounded.PlayArrow, "Assistir", onClick)
+            EpisodeIconButton(Icons.Rounded.Download, "Baixar") {
+                Toast.makeText(context, "Download em breve.", Toast.LENGTH_SHORT).show()
+            }
+            EpisodeIconButton(
+                if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                if (expanded) "Fechar sinopse" else "Abrir sinopse"
+            ) { expanded = !expanded }
+        }
+        if (expanded) {
+            SynopsisCard(
+                text = item.overview.ifBlank { "Sinopse não disponível." },
+                modifier = Modifier.padding(top = 10.dp)
+            )
         }
     }
 }
 
 @Composable
-private fun EpisodeListCard(
-    item: MediaItem,
-    onClick: () -> Unit
-) {
-    val shape = RoundedCornerShape(10.dp)
-    Row(
-        modifier = Modifier
+private fun SynopsisCard(text: String, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(14.dp)
+    var full by rememberSaveable(text) { mutableStateOf(false) }
+    var cut by remember(text) { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 6.dp)
             .clip(shape)
-            .background(Color(0xFF141417))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
-            .clickable(onClick = onClick)
-            .padding(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .background(Color.White.copy(alpha = 0.10f))
+            .border(1.dp, Color.White.copy(alpha = 0.20f), shape)
+            .animateContentSize()
+            .padding(10.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .width(132.dp)
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(8.dp))
-                .background(XfSurface)
-        ) {
-            val still = item.episodeStillUrl ?: item.posterUrl
-            if (!still.isNullOrBlank()) {
-                SubcomposeAsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
-                        .data(still)
-                        .crossfade(true)
-                        .build(),
-                    contentDescription = item.episodeLabel ?: item.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                    loading = { ShimmerBox(modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(0.dp)) },
-                    error = { ShimmerBox(modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(0.dp)) }
-                )
-            }
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = item.episodeLabel ?: item.episodeCode?.let { "EP $it" } ?: "Episódio",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.5.sp
-                ),
-                color = XfRed,
-                maxLines = 1
-            )
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.5.sp,
-                    lineHeight = 17.sp
-                ),
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp)
-            )
-            if (item.overview.isNotBlank()) {
-                Text(
-                    text = item.overview,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
-                    color = XfMuted,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 3.dp)
-                )
-            }
-            if (item.audios.isNotEmpty()) {
-                AudioPills(
-                    audios = item.audios,
-                    modifier = Modifier.padding(top = 5.dp)
-                )
-            }
-        }
-        Icon(
-            imageVector = Icons.Rounded.ChevronRight,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.55f),
-            modifier = Modifier.size(20.dp)
+        Text(
+            text = text,
+            color = Color.White.copy(alpha = 0.82f),
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            maxLines = if (full) Int.MAX_VALUE else 3,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (!full) cut = it.hasVisualOverflow }
         )
+        if (cut || full) {
+            Text(
+                text = if (full) "Ver menos" else "Ver mais",
+                color = XfRed,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .clickable { full = !full }
+                    .padding(top = 6.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun EpisodeIconButton(icon: ImageVector, description: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .padding(start = 4.dp)
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.10f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun BlackShimmer(modifier: Modifier = Modifier, shape: Shape) {
+    val transition = rememberInfiniteTransition(label = "blackShimmer")
+    val x by transition.animateFloat(
+        initialValue = -600f,
+        targetValue = 1200f,
+        animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing)),
+        label = "x"
+    )
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFF0A0A0C), Color(0xFF26262B), Color(0xFF0A0A0C)),
+                    start = Offset(x, 0f),
+                    end = Offset(x + 500f, 200f)
+                )
+            )
+    )
+}
+
+/** Surge a subir com fade; corre só uma vez, mesmo ao rolar a lista. */
+@Composable
+private fun entrance(delayMillis: Int = 0): Modifier {
+    var shown by rememberSaveable { mutableStateOf(false) }
+    val progress = remember { Animatable(if (shown) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        progress.animateTo(1f, tween(500, delayMillis = delayMillis))
+        shown = true
+    }
+    return Modifier.graphicsLayer {
+        alpha = progress.value
+        translationY = (1f - progress.value) * 40.dp.toPx()
     }
 }
