@@ -139,6 +139,7 @@ data class CastMember(
 data class MediaDetail(
     val item: MediaItem,
     val genres: List<String> = emptyList(),
+    val genreSlugs: List<String> = emptyList(),
     val seasons: List<SeasonInfo> = emptyList(),
     val episodes: List<MediaItem> = emptyList(),
     val certification: String? = null,

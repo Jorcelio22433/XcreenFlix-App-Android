@@ -59,15 +59,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         if (!force && loadJob?.isActive == true) return
         loadJob?.cancel()
 
-        if (!repository.hasApiKey) {
-            _state.value = HomeUiState(
-                heroLoading = false,
-                sections = homeSectionSpecs.map { HomeSectionUi(it, loading = false, error = true) },
-                fatalError = "Configure a chave do TMDB em local.properties: TMDB_API_KEY=sua_chave_v3"
-            )
-            return
-        }
-
         val previous = _state.value
         val previousSections = previous.sections.associateBy { it.spec.id }
         val sections = homeSectionSpecs.map { spec ->

@@ -47,11 +47,12 @@ class HomeRepository(
     }
 
     suspend fun loadHero(): List<MediaItem> {
-        val results = api.trendingWeek(key()).results
-        val mapped = results.mapNotNull { it.toMediaItem(MediaKind.MOVIE) }
-        val withArt = mapped.filter { !it.backdropPath.isNullOrBlank() }
-        val source = withArt.ifEmpty { mapped.filter { !it.posterPath.isNullOrBlank() } }
-        return source.distinctBy { it.id }.take(7)
+        val response = xcreenApi.list(list = "acabou-de-chegar", page = 1)
+        val mapped = response.items
+            .mapNotNull { it.toMediaItem(MediaKind.MOVIE) }
+            .distinctBy { it.slug ?: it.id }
+        val withBackdrop = mapped.filter { !it.backdropPath.isNullOrBlank() }
+        return withBackdrop.take(6)
     }
 
     suspend fun loadSection(spec: HomeSectionSpec): List<MediaItem> {
@@ -188,6 +189,7 @@ class HomeRepository(
         return MediaDetail(
             item = detailItem,
             genres = d.genres.mapNotNull { it.name?.takeIf { name -> name.isNotBlank() } },
+            genreSlugs = d.genres.mapNotNull { it.slug?.takeIf { slug -> slug.isNotBlank() } },
             seasons = seasons,
             episodes = episodes,
             certification = d.certification?.takeIf { it.isNotBlank() },
@@ -195,6 +197,47 @@ class HomeRepository(
             tmdbId = tmdbId,
             directors = d.directors.filter { it.isNotBlank() },
             cast = cast
+        )
+    }
+
+    suspend fun loadRecommendations(
+        kind: MediaKind,
+        genreSlug: String?,
+        page: Int
+    ): EpisodesPage {
+        val kindParam = when (kind) {
+            MediaKind.MOVIE -> "movie"
+            MediaKind.SERIES -> "series"
+            MediaKind.ANIME -> "anime"
+            MediaKind.NOVELA -> "novela"
+            MediaKind.DORAMA -> "dorama"
+            MediaKind.TOKUSATSU -> "tokusatsu"
+        }
+        val fallbackKind = kind
+        var response = runCatching {
+            xcreenApi.listFiltered(kind = kindParam, genre = genreSlug, page = page)
+        }.getOrNull()
+        if (response == null || response.items.isEmpty()) {
+            response = runCatching {
+                xcreenApi.listFiltered(kind = kindParam, page = page)
+            }.getOrNull()
+        }
+        if (response == null && kind == MediaKind.TOKUSATSU) {
+            response = runCatching {
+                xcreenApi.listFiltered(genre = genreSlug, page = page)
+            }.getOrNull()
+        }
+        val data = response ?: xcreenApi.listFiltered(kind = kindParam, page = page)
+        val items = data.items
+            .mapNotNull { it.toMediaItem(fallbackKind) }
+            .filter { !it.posterPath.isNullOrBlank() }
+            .distinctBy { it.slug ?: it.id }
+        val totalPages = data.totalPages.takeIf { it > 0 }
+            ?: ((data.total + 17) / 18).coerceAtLeast(1)
+        return EpisodesPage(
+            items = items,
+            page = page.coerceAtLeast(1),
+            totalPages = totalPages
         )
     }
 }

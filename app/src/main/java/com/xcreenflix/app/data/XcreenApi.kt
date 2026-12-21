@@ -139,6 +139,13 @@ interface XcreenApi {
         @Query("page") page: Int = 1
     ): XcreenListResponse
 
+    @GET("api/list")
+    suspend fun listFiltered(
+        @Query("kind") kind: String? = null,
+        @Query("genre") genre: String? = null,
+        @Query("page") page: Int = 1
+    ): XcreenListResponse
+
     @GET("api/search")
     suspend fun search(
         @Query("q") query: String,

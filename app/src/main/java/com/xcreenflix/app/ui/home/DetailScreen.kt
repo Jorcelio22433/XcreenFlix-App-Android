@@ -80,7 +80,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun DetailRoute(
     item: MediaItem,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenDetail: (MediaItem) -> Unit = {},
+    onSeeAllRecommendations: (RecommendationsSpec) -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
@@ -89,10 +91,13 @@ fun DetailRoute(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<MediaDetail?>(null) }
+    var recommendations by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
 
     LaunchedEffect(item.id, item.slug, retryToken) {
         loading = true
         error = false
+        detail = null
+        recommendations = emptyList()
         try {
             detail = repository.loadDetails(item)
         } catch (e: CancellationException) {
@@ -104,12 +109,34 @@ fun DetailRoute(
         }
     }
 
+    LaunchedEffect(detail?.item?.slug, detail?.genreSlugs?.firstOrNull()) {
+        val loaded = detail ?: return@LaunchedEffect
+        recommendations = runCatching {
+            repository.loadRecommendations(
+                kind = loaded.item.kind,
+                genreSlug = loaded.genreSlugs.firstOrNull(),
+                page = 1
+            ).items
+        }.getOrDefault(emptyList())
+    }
+
     when {
         detail != null -> DetailScreen(
             detail = detail!!,
+            recommendations = recommendations,
             onBack = onBack,
             onPlayClick = {
                 Toast.makeText(context, "Reprodutor em breve.", Toast.LENGTH_SHORT).show()
+            },
+            onItemClick = onOpenDetail,
+            onSeeAllRecommendations = {
+                onSeeAllRecommendations(
+                    RecommendationsSpec(
+                        kind = detail!!.item.kind,
+                        genreSlug = detail!!.genreSlugs.firstOrNull(),
+                        genreName = detail!!.genres.firstOrNull()
+                    )
+                )
             }
         )
 
@@ -270,8 +297,11 @@ private fun GlassIconButton(
 @Composable
 private fun DetailScreen(
     detail: MediaDetail,
+    recommendations: List<MediaItem>,
     onBack: () -> Unit,
-    onPlayClick: () -> Unit
+    onPlayClick: () -> Unit,
+    onItemClick: (MediaItem) -> Unit = {},
+    onSeeAllRecommendations: () -> Unit = {}
 ) {
     val item = detail.item
     val context = LocalContext.current
@@ -290,7 +320,8 @@ private fun DetailScreen(
         detail.cast + detail.directors.map { CastMember(name = it, character = "Direção") }
     }
     val hasCrew = crew.isNotEmpty()
-    val episodesHeaderIndex = if (hasCrew) 3 else 2
+    val hasRecommendations = recommendations.isNotEmpty()
+    val episodesHeaderIndex = 2 + (if (hasCrew) 1 else 0) + (if (hasRecommendations) 1 else 0)
     val seasonEpisodes = if (selectedSeason == null) {
         detail.episodes
     } else {
@@ -325,6 +356,16 @@ private fun DetailScreen(
             if (hasCrew) {
                 item(key = "cast") {
                     CastSection(crew = crew)
+                }
+            }
+
+            if (hasRecommendations) {
+                item(key = "recommendations") {
+                    RecommendationsSection(
+                        items = recommendations,
+                        onItemClick = onItemClick,
+                        onSeeAllClick = onSeeAllRecommendations
+                    )
                 }
             }
 
@@ -529,6 +570,67 @@ private fun DetailInfo(detail: MediaDetail) {
             .padding(horizontal = 18.dp)
             .padding(top = 4.dp)
     )
+}
+
+@Composable
+private fun RecommendationsSection(
+    items: List<MediaItem>,
+    onItemClick: (MediaItem) -> Unit,
+    onSeeAllClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 24.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Recomendados",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp
+                ),
+                color = Color.White,
+                modifier = Modifier.weight(1f)
+            )
+            Row(
+                modifier = Modifier.clickable(onClick = onSeeAllClick),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Ver tudo",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.5.sp
+                    ),
+                    color = Color.White
+                )
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+        }
+        LazyRow(
+            modifier = Modifier.padding(top = 12.dp),
+            contentPadding = PaddingValues(horizontal = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(items, key = { it.slug ?: it.id }) { item ->
+                PosterCard(
+                    item = item,
+                    onClick = { onItemClick(item) }
+                )
+            }
+        }
+    }
 }
 
 @Composable

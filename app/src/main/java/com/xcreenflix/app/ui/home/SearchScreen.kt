@@ -1,6 +1,5 @@
 package com.xcreenflix.app.ui.home
 
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +23,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -40,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,7 +63,6 @@ fun SearchResultsRoute(
     onItemClick: (MediaItem) -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
-    val context = LocalContext.current
     val repository = remember { HomeRepository() }
     val cache = remember { mutableMapOf<Int, EpisodesPage>() }
     var page by remember { mutableIntStateOf(1) }
@@ -117,9 +113,6 @@ fun SearchResultsRoute(
             cache.remove(page)
             retryToken += 1
         },
-        onFilterClick = {
-            Toast.makeText(context, "Filtros em breve.", Toast.LENGTH_SHORT).show()
-        },
         onItemClick = onItemClick
     )
 }
@@ -131,7 +124,6 @@ fun SearchResultsScreen(
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onRetry: () -> Unit,
-    onFilterClick: () -> Unit = {},
     onItemClick: (MediaItem) -> Unit = {}
 ) {
     val gridState = rememberLazyGridState()
@@ -176,18 +168,6 @@ fun SearchResultsScreen(
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "Todos os tipos",
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                        color = Color.White.copy(alpha = 0.64f)
-                    )
-                }
-                IconButton(onClick = onFilterClick) {
-                    Icon(
-                        imageVector = Icons.Rounded.Tune,
-                        contentDescription = "Filtros",
-                        tint = Color.White
                     )
                 }
             }

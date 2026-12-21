@@ -161,13 +161,27 @@ fun HomeRoute(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchResultsQuery by rememberSaveable { mutableStateOf<String?>(null) }
     var detailItem by remember { mutableStateOf<MediaItem?>(null) }
+    var recommendationsSpec by remember { mutableStateOf<RecommendationsSpec?>(null) }
     val allSection = allSectionId?.let { id -> homeSectionSpecs.firstOrNull { it.id == id } }
 
     when {
+        recommendationsSpec != null -> {
+            RecommendationsAllRoute(
+                spec = recommendationsSpec!!,
+                onBack = { recommendationsSpec = null },
+                onItemClick = {
+                    recommendationsSpec = null
+                    detailItem = it
+                }
+            )
+        }
+
         detailItem != null -> {
             DetailRoute(
                 item = detailItem!!,
-                onBack = { detailItem = null }
+                onBack = { detailItem = null },
+                onOpenDetail = { detailItem = it },
+                onSeeAllRecommendations = { recommendationsSpec = it }
             )
         }
 

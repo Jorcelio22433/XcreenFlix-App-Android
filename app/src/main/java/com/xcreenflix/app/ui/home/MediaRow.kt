@@ -458,7 +458,7 @@ private fun AnimatedCard(
 }
 
 @Composable
-private fun PosterCard(
+internal fun PosterCard(
     item: MediaItem,
     onClick: () -> Unit
 ) {
