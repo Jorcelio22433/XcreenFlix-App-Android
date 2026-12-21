@@ -47,7 +47,10 @@ class HomeRepository(
     }
 
     suspend fun loadHero(): List<MediaItem> {
-        val response = xcreenApi.list(list = "acabou-de-chegar", page = 1)
+        val response = runCatching {
+            xcreenApi.list(list = "top10-hoje", page = 1)
+        }.getOrNull()
+            ?: xcreenApi.list(list = "acabou-de-chegar", page = 1)
         val mapped = response.items
             .mapNotNull { it.toMediaItem(MediaKind.MOVIE) }
             .distinctBy { it.slug ?: it.id }
@@ -120,7 +123,8 @@ class HomeRepository(
         val response = xcreenApi.details(
             slug = slug,
             kind = detailsKindQuery(item.kind),
-            season = season
+            season = season,
+            light = 1
         )
         val d = response.item ?: throw IllegalStateException("Detalhes indisponíveis.")
 
@@ -164,7 +168,17 @@ class HomeRepository(
         }
 
         val tmdbId = d.tmdbId?.takeIf { it.isNotBlank() }
-        val cast = if (tmdbId != null && hasApiKey) {
+        val apiCast = d.castMembers.mapNotNull { member ->
+            val name = member.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            CastMember(
+                name = name,
+                character = member.character?.takeIf { it.isNotBlank() },
+                profilePath = member.photo?.takeIf { it.isNotBlank() }
+            )
+        }
+        val cast = if (apiCast.isNotEmpty()) {
+            apiCast
+        } else if (tmdbId != null && hasApiKey) {
             runCatching {
                 val credits = if (item.kind == MediaKind.MOVIE) {
                     api.movieCredits(id = tmdbId, apiKey = key())
@@ -248,7 +262,8 @@ class HomeRepository(
         val response = xcreenApi.details(
             slug = slug,
             kind = detailsKindQuery(item.kind),
-            season = season
+            season = season,
+            noaudios = 1
         )
         return response.episodes
             .mapNotNull { it.toMediaItem(item.kind) }

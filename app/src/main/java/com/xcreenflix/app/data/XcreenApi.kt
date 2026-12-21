@@ -47,6 +47,12 @@ data class XcreenSeasonDto(
     @SerializedName("episode_count") val episodeCount: Int = 0
 )
 
+data class XcreenCastDto(
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("character") val character: String? = null,
+    @SerializedName("photo") val photo: String? = null
+)
+
 data class XcreenDetailsItemDto(
     @SerializedName("kind") val kind: String? = null,
     @SerializedName("slug") val slug: String? = null,
@@ -66,7 +72,8 @@ data class XcreenDetailsItemDto(
     @SerializedName("number_of_episodes") val numberOfEpisodes: Int = 0,
     @SerializedName("runtime") val runtime: Int = 0,
     @SerializedName("audios") val audios: List<String> = emptyList(),
-    @SerializedName("directors") val directors: List<String> = emptyList()
+    @SerializedName("directors") val directors: List<String> = emptyList(),
+    @SerializedName("castMembers") val castMembers: List<XcreenCastDto> = emptyList()
 )
 
 data class XcreenDetailsResponse(
@@ -156,7 +163,9 @@ interface XcreenApi {
     suspend fun details(
         @Query("slug") slug: String,
         @Query("kind") kind: String? = null,
-        @Query("season") season: Int? = null
+        @Query("season") season: Int? = null,
+        @Query("light") light: Int? = null,
+        @Query("noaudios") noaudios: Int? = null
     ): XcreenDetailsResponse
 }
 

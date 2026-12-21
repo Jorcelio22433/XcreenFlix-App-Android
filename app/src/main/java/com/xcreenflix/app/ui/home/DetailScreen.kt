@@ -115,6 +115,7 @@ fun DetailRoute(
     var seasonLoading by remember(item.id) { mutableStateOf(false) }
     var seasonError by remember(item.id) { mutableStateOf(false) }
     var seasonRetryToken by remember(item.id) { mutableIntStateOf(0) }
+    var episodesRequested by remember(item.id) { mutableStateOf(false) }
 
     LaunchedEffect(item.id, item.slug, retryToken) {
         loading = true
@@ -125,6 +126,7 @@ fun DetailRoute(
         seasonEpisodes = emptyList()
         seasonLoading = false
         seasonError = false
+        episodesRequested = false
         try {
             val loaded = repository.loadDetails(item)
             detail = loaded
@@ -139,17 +141,18 @@ fun DetailRoute(
         }
     }
 
-    LaunchedEffect(selectedSeason, detail?.item?.slug, seasonRetryToken) {
-        val loaded = detail ?: return@LaunchedEffect
+    LaunchedEffect(selectedSeason, detail?.item?.slug, seasonRetryToken, episodesRequested) {
         val target = selectedSeason ?: return@LaunchedEffect
-        if (target == loaded.defaultSeason) {
-            seasonEpisodes = loaded.episodes
+        if (!episodesRequested) return@LaunchedEffect
+        if (!seasonError && seasonEpisodes.isNotEmpty() &&
+            seasonEpisodes.firstOrNull()?.seasonNumber == target
+        ) {
             seasonLoading = false
-            seasonError = false
             return@LaunchedEffect
         }
         seasonLoading = true
         seasonError = false
+        seasonEpisodes = emptyList()
         try {
             seasonEpisodes = repository.loadSeasonEpisodes(item, target)
         } catch (e: CancellationException) {
@@ -181,7 +184,11 @@ fun DetailRoute(
             seasonLoading = seasonLoading,
             seasonError = seasonError,
             onSelectSeason = { selectedSeason = it },
-            onRetrySeason = { seasonRetryToken += 1 },
+            onRequestEpisodes = { episodesRequested = true },
+            onRetrySeason = {
+                episodesRequested = true
+                seasonRetryToken += 1
+            },
             onBack = onBack,
             onPlayClick = {
                 Toast.makeText(context, "Reprodutor em breve.", Toast.LENGTH_SHORT).show()
@@ -365,6 +372,7 @@ private fun DetailScreen(
     seasonLoading: Boolean,
     seasonError: Boolean,
     onSelectSeason: (Int) -> Unit,
+    onRequestEpisodes: () -> Unit,
     onRetrySeason: () -> Unit,
     onBack: () -> Unit,
     onPlayClick: () -> Unit,
@@ -458,7 +466,10 @@ private fun DetailScreen(
                 DetailPillButton(
                     text = "Ver episódios",
                     modifier = Modifier.weight(1f),
-                    onClick = { showEpisodes = true }
+                    onClick = {
+                        showEpisodes = true
+                        onRequestEpisodes()
+                    }
                 )
             } else {
                 DetailPillButton(
@@ -495,7 +506,6 @@ private fun DetailScreen(
                                 .clickable {
                                     onSelectSeason(season.number)
                                     showSeasons = false
-                                    showEpisodes = true
                                 }
                                 .padding(horizontal = 24.dp, vertical = 16.dp)
                         )
@@ -858,10 +868,14 @@ private fun CastCard(member: CastMember) {
             contentAlignment = Alignment.Center
         ) {
             val profile = member.profilePath
-            if (!profile.isNullOrBlank()) {
+            val photoUrl = profile?.takeIf { it.isNotBlank() }?.let { value ->
+                if (value.startsWith("http://") || value.startsWith("https://")) value
+                else "https://image.tmdb.org/t/p/w185$value"
+            }
+            if (photoUrl != null) {
                 SubcomposeAsyncImage(
                     model = ImageRequest.Builder(LocalContext.current)
-                        .data("https://image.tmdb.org/t/p/w185$profile")
+                        .data(photoUrl)
                         .crossfade(true)
                         .build(),
                     contentDescription = member.name,
