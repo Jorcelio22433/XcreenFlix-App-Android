@@ -67,6 +67,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -132,6 +133,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
+import com.xcreenflix.app.data.HistoryStore
 import com.xcreenflix.app.data.HomeSectionSpec
 import com.xcreenflix.app.data.MediaItem
 import com.xcreenflix.app.data.homeSectionSpecs
@@ -162,16 +164,43 @@ fun HomeRoute(
     var searchResultsQuery by rememberSaveable { mutableStateOf<String?>(null) }
     var detailItem by remember { mutableStateOf<MediaItem?>(null) }
     var recommendationsSpec by remember { mutableStateOf<RecommendationsSpec?>(null) }
+    var showHistory by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    var historyItems by remember { mutableStateOf(List<MediaItem>(0)) }
     val allSection = allSectionId?.let { id -> homeSectionSpecs.firstOrNull { it.id == id } }
+    val openDetail: (MediaItem) -> Unit = { item ->
+        HistoryStore.add(context, item)
+        historyItems = HistoryStore.load(context)
+        detailItem = item
+    }
 
     when {
+        showHistory -> {
+            HistoryScreen(
+                items = historyItems,
+                onBack = { showHistory = false },
+                onItemClick = { item ->
+                    showHistory = false
+                    openDetail(item)
+                },
+                onRemove = { item ->
+                    HistoryStore.remove(context, item)
+                    historyItems = HistoryStore.load(context)
+                },
+                onClear = {
+                    HistoryStore.clear(context)
+                    historyItems = emptyList()
+                }
+            )
+        }
+
         recommendationsSpec != null -> {
             RecommendationsAllRoute(
                 spec = recommendationsSpec!!,
                 onBack = { recommendationsSpec = null },
                 onItemClick = {
                     recommendationsSpec = null
-                    detailItem = it
+                    openDetail(it)
                 }
             )
         }
@@ -180,7 +209,7 @@ fun HomeRoute(
             DetailRoute(
                 item = detailItem!!,
                 onBack = { detailItem = null },
-                onOpenDetail = { detailItem = it },
+                onOpenDetail = { openDetail(it) },
                 onSeeAllRecommendations = { recommendationsSpec = it }
             )
         }
@@ -190,7 +219,7 @@ fun HomeRoute(
                 sectionId = allSection.id,
                 title = allSection.title,
                 onBack = { allSectionId = null },
-                onItemClick = { detailItem = it }
+                onItemClick = { openDetail(it) }
             )
         }
 
@@ -198,7 +227,7 @@ fun HomeRoute(
             SearchResultsRoute(
                 query = searchResultsQuery.orEmpty(),
                 onBack = { searchResultsQuery = null },
-                onItemClick = { detailItem = it }
+                onItemClick = { openDetail(it) }
             )
         }
 
@@ -211,12 +240,16 @@ fun HomeRoute(
                 state = state,
                 onRetry = { viewModel.load(force = true) },
                 onOpenSectionAll = { section -> allSectionId = section.id },
-                onItemClick = { detailItem = it },
+                onItemClick = { openDetail(it) },
                 searchActive = searchOpen,
                 searchQuery = searchQuery,
                 onSearchClick = {
                     searchOpen = true
                     searchQuery = ""
+                },
+                onHistoryClick = {
+                    historyItems = HistoryStore.load(context)
+                    showHistory = true
                 },
                 onSearchQueryChange = { searchQuery = it },
                 onSearchClose = {
@@ -245,6 +278,7 @@ fun HomeScreen(
     searchActive: Boolean = false,
     searchQuery: String = "",
     onSearchClick: () -> Unit = {},
+    onHistoryClick: () -> Unit = {},
     onSearchQueryChange: (String) -> Unit = {},
     onSearchClose: () -> Unit = {},
     onSearchSubmit: (String) -> Unit = {},
@@ -460,7 +494,8 @@ fun HomeScreen(
             HomeTopBar(
                 modifier = Modifier.align(Alignment.TopCenter),
                 onSettingsClick = { showSoon("Definições na próxima etapa.") },
-                onSearchClick = onSearchClick
+                onSearchClick = onSearchClick,
+                onHistoryClick = onHistoryClick
             )
         }
 
@@ -1217,7 +1252,8 @@ private fun HomeSearchBar(
 fun HomeTopBar(
     modifier: Modifier = Modifier,
     onSettingsClick: () -> Unit,
-    onSearchClick: () -> Unit
+    onSearchClick: () -> Unit,
+    onHistoryClick: () -> Unit = {}
 ) {
     Row(
         modifier = modifier
@@ -1228,7 +1264,10 @@ fun HomeTopBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         TopBarIcon(Icons.Rounded.Settings, "Definições", onSettingsClick)
-        TopBarIcon(Icons.Rounded.Search, "Pesquisar", onSearchClick)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TopBarIcon(Icons.Rounded.History, "Histórico", onHistoryClick)
+            TopBarIcon(Icons.Rounded.Search, "Pesquisar", onSearchClick)
+        }
     }
 }
 

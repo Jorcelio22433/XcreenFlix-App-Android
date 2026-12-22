@@ -143,6 +143,8 @@ data class SeasonInfo(
 )
 
 data class CastMember(
+    val id: String? = null,
+    val slug: String? = null,
     val name: String,
     val character: String? = null,
     val profilePath: String? = null

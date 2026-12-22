@@ -48,9 +48,22 @@ data class XcreenSeasonDto(
 )
 
 data class XcreenCastDto(
+    @SerializedName("id") val id: String? = null,
+    @SerializedName("slug") val slug: String? = null,
     @SerializedName("name") val name: String? = null,
     @SerializedName("character") val character: String? = null,
     @SerializedName("photo") val photo: String? = null
+)
+
+data class XcreenPersonDto(
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("slug") val slug: String? = null,
+    @SerializedName("photo") val photo: String? = null
+)
+
+data class XcreenPersonResponse(
+    @SerializedName("person") val person: XcreenPersonDto? = null,
+    @SerializedName("items") val items: List<XcreenItemDto>? = null
 )
 
 data class XcreenDetailsItemDto(
@@ -158,6 +171,12 @@ interface XcreenApi {
         @Query("q") query: String,
         @Query("page") page: Int = 1
     ): XcreenListResponse
+
+    @GET("api/person")
+    suspend fun person(
+        @Query("slug") slug: String,
+        @Query("tmdb") tmdb: String? = null
+    ): XcreenPersonResponse
 
     @GET("api/details")
     suspend fun details(

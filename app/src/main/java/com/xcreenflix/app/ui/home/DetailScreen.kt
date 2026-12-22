@@ -42,6 +42,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -408,12 +411,38 @@ private fun DetailScreen(
     var showSeasons by remember(item.id) { mutableStateOf(false) }
     var showEpisodes by remember(item.id) { mutableStateOf(false) }
     var isFavorite by remember(item.id) { mutableStateOf(false) }
+    val repository = remember { HomeRepository() }
+    var selectedPerson by remember(item.id) { mutableStateOf<CastMember?>(null) }
+    var personItems by remember(item.id) { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var personLoading by remember(item.id) { mutableStateOf(false) }
+    var personError by remember(item.id) { mutableStateOf(false) }
+    var personRetry by remember(item.id) { mutableIntStateOf(0) }
 
     val crew: List<CastMember> = remember(detail.cast, detail.directors) {
         detail.cast + detail.directors.map { CastMember(name = it, character = "Direção") }
     }
     val hasCrew = crew.isNotEmpty()
     val hasRecommendations = recommendations.isNotEmpty()
+
+    LaunchedEffect(selectedPerson, personRetry) {
+        val person = selectedPerson ?: return@LaunchedEffect
+        personLoading = true
+        personError = false
+        personItems = emptyList()
+        try {
+            personItems = repository.loadPersonCredits(person)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            personError = true
+        } finally {
+            personLoading = false
+        }
+    }
+
+    BackHandler(enabled = selectedPerson != null) {
+        selectedPerson = null
+    }
 
     Box(
         modifier = Modifier
@@ -441,7 +470,10 @@ private fun DetailScreen(
 
             if (hasCrew) {
                 item(key = "cast") {
-                    CastSection(crew = crew)
+                    CastSection(
+                        crew = crew,
+                        onPersonClick = { selectedPerson = it }
+                    )
                 }
             }
 
@@ -508,6 +540,22 @@ private fun DetailScreen(
                 onClick = {
                     Toast.makeText(context, "Download em breve.", Toast.LENGTH_SHORT).show()
                 }
+            )
+        }
+
+        selectedPerson?.let { person ->
+            PersonCreditsOverlay(
+                person = person,
+                items = personItems,
+                loading = personLoading,
+                error = personError,
+                onRetry = { personRetry += 1 },
+                onClose = { selectedPerson = null },
+                onItemClick = { media ->
+                    selectedPerson = null
+                    onItemClick(media)
+                },
+                modifier = Modifier.fillMaxSize()
             )
         }
     }
@@ -790,6 +838,139 @@ private fun DetailInfo(detail: MediaDetail) {
 }
 
 @Composable
+private fun PersonCreditsOverlay(
+    person: CastMember,
+    items: List<MediaItem>,
+    loading: Boolean,
+    error: Boolean,
+    onRetry: () -> Unit,
+    onClose: () -> Unit,
+    onItemClick: (MediaItem) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Black.copy(alpha = 0.74f),
+                        Color.Black.copy(alpha = 0.90f)
+                    )
+                )
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onClose),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Fechar",
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 6.dp)
+                ) {
+                    Text(
+                        text = person.name,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp,
+                            lineHeight = 21.sp
+                        ),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Participações",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = XfMuted,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            when {
+                loading -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        MorphingLoader()
+                    }
+                }
+
+                error -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        PageLoadError(onRetry = onRetry)
+                    }
+                }
+
+                items.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(horizontal = 32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Nenhum conteúdo encontrado para ${person.name}.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = XfMuted,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+
+                else -> {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        gridItems(items, key = { it.id }) { media ->
+                            ContentGridCard(
+                                item = media,
+                                onClick = { onItemClick(media) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun RecommendationsSection(
     items: List<MediaItem>,
     onItemClick: (MediaItem) -> Unit,
@@ -851,7 +1032,10 @@ private fun RecommendationsSection(
 }
 
 @Composable
-private fun CastSection(crew: List<CastMember>) {
+private fun CastSection(
+    crew: List<CastMember>,
+    onPersonClick: (CastMember) -> Unit = {}
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -872,15 +1056,22 @@ private fun CastSection(crew: List<CastMember>) {
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(crew) { member ->
-                CastCard(member)
+                CastCard(member, onClick = { onPersonClick(member) })
             }
         }
     }
 }
 
 @Composable
-private fun CastCard(member: CastMember) {
-    Column(modifier = Modifier.width(112.dp)) {
+private fun CastCard(
+    member: CastMember,
+    onClick: () -> Unit = {}
+) {
+    Column(
+        modifier = Modifier
+            .width(112.dp)
+            .clickable(onClick = onClick)
+    ) {
         val shape = RoundedCornerShape(10.dp)
         Box(
             modifier = Modifier

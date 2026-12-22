@@ -172,6 +172,8 @@ class HomeRepository(
         val apiCast = d.castMembers.orEmpty().mapNotNull { member ->
             val name = member.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             CastMember(
+                id = member.id?.takeIf { it.isNotBlank() },
+                slug = member.slug?.takeIf { it.isNotBlank() },
                 name = name,
                 character = member.character?.takeIf { it.isNotBlank() },
                 profilePath = member.photo?.takeIf { it.isNotBlank() }
@@ -190,6 +192,8 @@ class HomeRepository(
                     .mapNotNull { member ->
                         val name = member.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                         CastMember(
+                            id = member.id.takeIf { it > 0 }?.toString(),
+                            slug = slugify(name),
                             name = name,
                             character = member.character?.takeIf { it.isNotBlank() },
                             profilePath = member.profilePath?.takeIf { it.isNotBlank() }
@@ -316,6 +320,28 @@ class HomeRepository(
         return response.episodes.orEmpty()
             .mapNotNull { it.toMediaItem(item.kind) }
             .distinctBy { it.id }
+    }
+
+    suspend fun loadPersonCredits(person: CastMember): List<MediaItem> {
+        val slug = person.slug?.takeIf { it.isNotBlank() } ?: slugify(person.name)
+        if (slug.isBlank()) return emptyList()
+        val response = xcreenApi.person(
+            slug = slug,
+            tmdb = person.id?.takeIf { it.isNotBlank() }
+        )
+        return response.items.orEmpty()
+            .mapNotNull { it.toMediaItem(MediaKind.MOVIE) }
+            .filter { !it.posterPath.isNullOrBlank() && it.slug?.toIntOrNull() != null }
+            .distinctBy { it.slug ?: it.id }
+    }
+
+    private fun slugify(value: String): String {
+        val normalized = java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD)
+        return normalized
+            .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+            .lowercase()
+            .replace(Regex("[^a-z0-9]+"), "-")
+            .trim('-')
     }
 
     private fun detailsKindQuery(kind: MediaKind): String? = when (kind) {
