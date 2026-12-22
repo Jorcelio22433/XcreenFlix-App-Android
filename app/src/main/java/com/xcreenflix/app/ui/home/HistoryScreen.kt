@@ -41,7 +41,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -101,11 +100,11 @@ fun HistoryScreen(
             )
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
+                columns = GridCells.Fixed(3),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 32.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 items(items, key = { item -> item.slug?.takeIf { it.isNotBlank() } ?: item.id }) { item ->
                     Box(modifier = Modifier.fillMaxWidth()) {
@@ -113,8 +112,8 @@ fun HistoryScreen(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(6.dp)
-                                .size(28.dp)
+                                .padding(4.dp)
+                                .size(23.dp)
                                 .clip(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.72f))
                                 .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
@@ -125,7 +124,7 @@ fun HistoryScreen(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = "Remover do histórico",
                                 tint = Color.White,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(13.dp)
                             )
                         }
                     }

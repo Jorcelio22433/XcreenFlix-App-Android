@@ -18,7 +18,7 @@ data class XcreenListResponse(
 )
 
 data class XcreenItemDto(
-    @SerializedName("id") val id: Int? = null,
+    @SerializedName("id") val id: String? = null,
     @SerializedName("kind") val kind: String? = null,
     @SerializedName("slug") val slug: String? = null,
     @SerializedName("title") val title: String? = null,
@@ -122,7 +122,7 @@ fun XcreenItemDto.toMediaItem(fallbackKind: MediaKind): MediaItem? {
         ?: name?.takeIf { it.isNotBlank() }
         ?: return null
 
-    val mediaId = id
+    val mediaId = id?.toIntOrNull()
         ?: (episode?.slug ?: slug)?.toIntOrNull()
         ?: displayTitle.hashCode()
 
