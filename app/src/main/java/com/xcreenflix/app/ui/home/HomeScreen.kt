@@ -166,7 +166,7 @@ fun HomeRoute(
     var recommendationsSpec by remember { mutableStateOf<RecommendationsSpec?>(null) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
-    var historyItems by remember { mutableStateOf(List<MediaItem>(0)) }
+    var historyItems by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     val allSection = allSectionId?.let { id -> homeSectionSpecs.firstOrNull { it.id == id } }
     val openDetail: (MediaItem) -> Unit = { item ->
         HistoryStore.add(context, item)
