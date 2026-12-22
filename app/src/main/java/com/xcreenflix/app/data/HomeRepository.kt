@@ -50,7 +50,8 @@ class HomeRepository(
         val response = runCatching {
             xcreenApi.list(list = "top10-hoje", page = 1)
         }.getOrNull()
-            ?: xcreenApi.list(list = "acabou-de-chegar", page = 1)
+            ?.takeIf { it.items.isNotEmpty() }
+            ?: xcreenApi.list(list = "top10-mais-vistos", page = 1)
         val mapped = response.items
             .mapNotNull { it.toMediaItem(MediaKind.MOVIE) }
             .distinctBy { it.slug ?: it.id }

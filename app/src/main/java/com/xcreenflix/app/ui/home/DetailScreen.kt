@@ -111,11 +111,11 @@ fun DetailRoute(
     var detail by remember { mutableStateOf<MediaDetail?>(null) }
     var recommendations by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var selectedSeason by remember(item.id) { mutableStateOf<Int?>(null) }
+    var requestedSeason by remember(item.id) { mutableStateOf<Int?>(null) }
     var seasonEpisodes by remember(item.id) { mutableStateOf<List<MediaItem>>(emptyList()) }
     var seasonLoading by remember(item.id) { mutableStateOf(false) }
     var seasonError by remember(item.id) { mutableStateOf(false) }
     var seasonRetryToken by remember(item.id) { mutableIntStateOf(0) }
-    var episodesRequested by remember(item.id) { mutableStateOf(false) }
 
     LaunchedEffect(item.id, item.slug, retryToken) {
         loading = true
@@ -123,10 +123,11 @@ fun DetailRoute(
         detail = null
         recommendations = emptyList()
         selectedSeason = null
+        requestedSeason = null
         seasonEpisodes = emptyList()
         seasonLoading = false
         seasonError = false
-        episodesRequested = false
+        seasonRetryToken = 0
         try {
             val loaded = repository.loadDetails(item)
             detail = loaded
@@ -141,9 +142,9 @@ fun DetailRoute(
         }
     }
 
-    LaunchedEffect(selectedSeason, detail?.item?.slug, seasonRetryToken, episodesRequested) {
-        val target = selectedSeason ?: return@LaunchedEffect
-        if (!episodesRequested) return@LaunchedEffect
+    LaunchedEffect(seasonRetryToken, item.id, item.slug) {
+        if (seasonRetryToken == 0) return@LaunchedEffect
+        val target = requestedSeason ?: return@LaunchedEffect
         if (!seasonError && seasonEpisodes.isNotEmpty() &&
             seasonEpisodes.firstOrNull()?.seasonNumber == target
         ) {
@@ -184,9 +185,12 @@ fun DetailRoute(
             seasonLoading = seasonLoading,
             seasonError = seasonError,
             onSelectSeason = { selectedSeason = it },
-            onRequestEpisodes = { episodesRequested = true },
+            onRequestEpisodes = {
+                requestedSeason = selectedSeason
+                seasonRetryToken += 1
+            },
             onRetrySeason = {
-                episodesRequested = true
+                requestedSeason = selectedSeason
                 seasonRetryToken += 1
             },
             onBack = onBack,
@@ -506,6 +510,7 @@ private fun DetailScreen(
                                 .clickable {
                                     onSelectSeason(season.number)
                                     showSeasons = false
+                                    showEpisodes = false
                                 }
                                 .padding(horizontal = 24.dp, vertical = 16.dp)
                         )
