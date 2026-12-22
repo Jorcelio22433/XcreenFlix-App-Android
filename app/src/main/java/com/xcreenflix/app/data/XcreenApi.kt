@@ -65,15 +65,15 @@ data class XcreenDetailsItemDto(
     @SerializedName("certification") val certification: String? = null,
     @SerializedName("overview") val overview: String? = null,
     @SerializedName("tagline") val tagline: String? = null,
-    @SerializedName("genres") val genres: List<XcreenGenreDto> = emptyList(),
-    @SerializedName("seasons") val seasons: List<XcreenSeasonDto> = emptyList(),
+    @SerializedName("genres") val genres: List<XcreenGenreDto>? = null,
+    @SerializedName("seasons") val seasons: List<XcreenSeasonDto>? = null,
     @SerializedName("tmdb") val tmdbId: String? = null,
     @SerializedName("seasons_count") val seasonsCount: Int = 0,
     @SerializedName("number_of_episodes") val numberOfEpisodes: Int = 0,
     @SerializedName("runtime") val runtime: Int = 0,
-    @SerializedName("audios") val audios: List<String> = emptyList(),
-    @SerializedName("directors") val directors: List<String> = emptyList(),
-    @SerializedName("castMembers") val castMembers: List<XcreenCastDto> = emptyList()
+    @SerializedName("audios") val audios: List<String>? = null,
+    @SerializedName("directors") val directors: List<String>? = null,
+    @SerializedName("castMembers") val castMembers: List<XcreenCastDto>? = null
 )
 
 data class XcreenDetailsResponse(
@@ -81,7 +81,7 @@ data class XcreenDetailsResponse(
     @SerializedName("source") val source: String? = null,
     @SerializedName("item") val item: XcreenDetailsItemDto? = null,
     @SerializedName("season") val season: Int? = null,
-    @SerializedName("episodes") val episodes: List<XcreenItemDto> = emptyList()
+    @SerializedName("episodes") val episodes: List<XcreenItemDto>? = null
 )
 
 data class XcreenContentDto(

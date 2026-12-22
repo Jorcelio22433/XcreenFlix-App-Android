@@ -1,6 +1,7 @@
 package com.xcreenflix.app.data
 
 import com.xcreenflix.app.BuildConfig
+import kotlinx.coroutines.CancellationException
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -122,12 +123,7 @@ class HomeRepository(
             ?: item.id.takeIf { it > 0 }?.toString()
             ?: return MediaDetail(item = item)
 
-        val response = xcreenApi.details(
-            slug = slug,
-            kind = detailsKindQuery(item.kind),
-            season = season,
-            light = 1
-        )
+        val response = loadDetailsResponse(item, slug, season)
         val d = response.item ?: throw IllegalStateException("Detalhes indisponíveis.")
 
         val detailItem = MediaItem(
@@ -143,12 +139,13 @@ class HomeRepository(
             slug = d.slug?.takeIf { it.isNotBlank() } ?: item.slug,
             seasonNumber = item.seasonNumber,
             episodeNumber = item.episodeNumber,
-            audios = d.audios.ifEmpty { item.audios }
+            audios = d.audios.orEmpty().ifEmpty { item.audios }
         )
 
-        val episodes = response.episodes.mapNotNull { it.toMediaItem(item.kind) }
-        val seasons = if (d.seasons.isNotEmpty()) {
-            d.seasons.map { season ->
+        val episodes = response.episodes.orEmpty().mapNotNull { it.toMediaItem(item.kind) }
+        val apiSeasons = d.seasons.orEmpty()
+        val seasons = if (apiSeasons.isNotEmpty()) {
+            apiSeasons.map { season ->
                 SeasonInfo(
                     number = season.number,
                     name = season.name?.takeIf { it.isNotBlank() } ?: "Temporada ${season.number}",
@@ -170,7 +167,7 @@ class HomeRepository(
         }
 
         val tmdbId = d.tmdbId?.takeIf { it.isNotBlank() }
-        val apiCast = d.castMembers.mapNotNull { member ->
+        val apiCast = d.castMembers.orEmpty().mapNotNull { member ->
             val name = member.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             CastMember(
                 name = name,
@@ -204,8 +201,8 @@ class HomeRepository(
 
         return MediaDetail(
             item = detailItem,
-            genres = d.genres.mapNotNull { it.name?.takeIf { name -> name.isNotBlank() } },
-            genreSlugs = d.genres.mapNotNull { it.slug?.takeIf { slug -> slug.isNotBlank() } },
+            genres = d.genres.orEmpty().mapNotNull { it.name?.takeIf { name -> name.isNotBlank() } },
+            genreSlugs = d.genres.orEmpty().mapNotNull { it.slug?.takeIf { slug -> slug.isNotBlank() } },
             seasons = seasons,
             episodes = episodes,
             certification = d.certification?.takeIf { it.isNotBlank() },
@@ -213,7 +210,7 @@ class HomeRepository(
                 ?: seasons.firstOrNull()?.number,
             runtime = d.runtime.takeIf { it > 0 },
             tmdbId = tmdbId,
-            directors = d.directors.filter { it.isNotBlank() },
+            directors = d.directors.orEmpty().filter { it.isNotBlank() },
             cast = cast
         )
     }
@@ -273,6 +270,37 @@ class HomeRepository(
         )
     }
 
+    private suspend fun loadDetailsResponse(
+        item: MediaItem,
+        slug: String,
+        season: Int?
+    ): XcreenDetailsResponse {
+        val kind = detailsKindQuery(item.kind)
+        val attempts = listOf(
+            Triple(slug, kind, 1),
+            Triple(slug, kind, null),
+            Triple(slug, null, null),
+            Triple(item.id.toString(), kind, null)
+        ).distinct()
+        var lastError: Exception? = null
+        for ((attemptSlug, attemptKind, attemptLight) in attempts) {
+            try {
+                val response = xcreenApi.details(
+                    slug = attemptSlug,
+                    kind = attemptKind,
+                    season = season,
+                    light = attemptLight
+                )
+                if (response.item != null) return response
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        throw lastError ?: IllegalStateException("Detalhes indisponíveis.")
+    }
+
     suspend fun loadSeasonEpisodes(item: MediaItem, season: Int): List<MediaItem> {
         val slug = item.slug?.takeIf { it.isNotBlank() }
             ?: item.id.takeIf { it > 0 }?.toString()
@@ -283,7 +311,7 @@ class HomeRepository(
             season = season,
             noaudios = 1
         )
-        return response.episodes
+        return response.episodes.orEmpty()
             .mapNotNull { it.toMediaItem(item.kind) }
             .distinctBy { it.id }
     }

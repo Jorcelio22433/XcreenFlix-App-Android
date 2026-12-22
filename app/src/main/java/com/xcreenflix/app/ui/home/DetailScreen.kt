@@ -11,8 +11,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
 import kotlinx.coroutines.delay
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.Crossfade
@@ -279,6 +280,16 @@ private fun DetailErrorScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit
 ) {
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        enter.animateTo(1f, tween(520))
+    }
+    val pulse by rememberInfiniteTransition(label = "detailErrorPulse").animateFloat(
+        initialValue = 0.97f,
+        targetValue = 1.03f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "detailErrorButton"
+    )
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -294,7 +305,11 @@ private fun DetailErrorScreen(
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(horizontal = 32.dp),
+                .padding(horizontal = 32.dp)
+                .graphicsLayer {
+                    alpha = enter.value
+                    translationY = (1f - enter.value) * 28f
+                },
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -313,6 +328,10 @@ private fun DetailErrorScreen(
             Spacer(Modifier.height(16.dp))
             Button(
                 onClick = onRetry,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = pulse
+                    scaleY = pulse
+                },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = XfRed,
                     contentColor = Color.White
