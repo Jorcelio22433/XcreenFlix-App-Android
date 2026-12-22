@@ -378,7 +378,7 @@ fun HomeScreen(
                             hero = state.hero,
                             onPlayClick = openItem,
                             onInfoClick = openItem,
-                            backdropOf = { it.backdropUrl }, // TODO: troque pelo campo da imagem larga no seu MediaItem
+                            backdropOf = { it.backdropHighUrl },
                             pullProvider = { pull },
                             refreshSignal = refreshSignal
                         )

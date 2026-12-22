@@ -346,7 +346,7 @@ private fun GlassIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     tint: Color = Color.White,
-    size: Dp = 44.dp
+    size: Dp = 38.dp
 ) {
     Box(
         modifier = modifier
@@ -361,7 +361,7 @@ private fun GlassIconButton(
             imageVector = icon,
             contentDescription = description,
             tint = tint,
-            modifier = Modifier.size(23.dp)
+            modifier = Modifier.size(20.dp)
         )
     }
 }

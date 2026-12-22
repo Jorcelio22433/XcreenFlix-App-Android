@@ -119,6 +119,7 @@ class HomeRepository(
 
     suspend fun loadDetails(item: MediaItem, season: Int? = null): MediaDetail {
         val slug = item.slug?.takeIf { it.isNotBlank() }
+            ?: item.id.takeIf { it > 0 }?.toString()
             ?: return MediaDetail(item = item)
 
         val response = xcreenApi.details(
@@ -230,25 +231,39 @@ class HomeRepository(
             MediaKind.DORAMA -> "dorama"
             MediaKind.TOKUSATSU -> "tokusatsu"
         }
-        val fallbackKind = kind
-        var response = runCatching {
+        val primary = runCatching {
             xcreenApi.listFiltered(kind = kindParam, genre = genreSlug, page = page)
         }.getOrNull()
-        if (response == null || response.items.isEmpty()) {
-            response = runCatching {
+        val needsMore = primary == null || primary.items.size < 12
+        val fallback = if (needsMore) {
+            runCatching {
                 xcreenApi.listFiltered(kind = kindParam, page = page)
             }.getOrNull()
+        } else {
+            null
         }
-        if (response == null && kind == MediaKind.TOKUSATSU) {
-            response = runCatching {
+        val wide = if (needsMore && kind == MediaKind.TOKUSATSU) {
+            runCatching {
                 xcreenApi.listFiltered(genre = genreSlug, page = page)
             }.getOrNull()
+        } else {
+            null
         }
-        val data = response ?: xcreenApi.listFiltered(kind = kindParam, page = page)
-        val items = data.items
-            .mapNotNull { it.toMediaItem(fallbackKind) }
+        val data = primary ?: fallback ?: wide
+            ?: xcreenApi.listFiltered(kind = kindParam, page = page)
+        val merged = listOfNotNull(primary, fallback, wide)
+            .flatMap { it.items }
+            .mapNotNull { it.toMediaItem(kind) }
             .filter { !it.posterPath.isNullOrBlank() }
             .distinctBy { it.slug ?: it.id }
+        val items = if (merged.isNotEmpty()) {
+            merged
+        } else {
+            data.items
+                .mapNotNull { it.toMediaItem(kind) }
+                .filter { !it.posterPath.isNullOrBlank() }
+                .distinctBy { it.slug ?: it.id }
+        }
         val totalPages = data.totalPages.takeIf { it > 0 }
             ?: ((data.total + 17) / 18).coerceAtLeast(1)
         return EpisodesPage(
@@ -259,7 +274,9 @@ class HomeRepository(
     }
 
     suspend fun loadSeasonEpisodes(item: MediaItem, season: Int): List<MediaItem> {
-        val slug = item.slug?.takeIf { it.isNotBlank() } ?: return emptyList()
+        val slug = item.slug?.takeIf { it.isNotBlank() }
+            ?: item.id.takeIf { it > 0 }?.toString()
+            ?: return emptyList()
         val response = xcreenApi.details(
             slug = slug,
             kind = detailsKindQuery(item.kind),
