@@ -56,7 +56,9 @@ class HomeRepository(
         val mapped = response.items
             .mapNotNull { it.toMediaItem(MediaKind.MOVIE) }
             .distinctBy { it.slug ?: it.id }
-        val withBackdrop = mapped.filter { !it.backdropPath.isNullOrBlank() }
+        val withBackdrop = mapped.filter {
+            !it.backdropPath.isNullOrBlank() && it.backdropPath != it.posterPath
+        }
         return withBackdrop.take(6)
     }
 

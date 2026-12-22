@@ -122,7 +122,7 @@ fun HeroBanner(
                 ) {
                     SubcomposeAsyncImage(
                         model = ImageRequest.Builder(LocalContext.current)
-                            .data(item.backdropUrl)
+                            .data(item.backdropHighUrl)
                             .crossfade(350)
                             .build(),
                         contentDescription = item.title,
