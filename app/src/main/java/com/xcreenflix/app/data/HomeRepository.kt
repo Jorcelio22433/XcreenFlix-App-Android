@@ -30,6 +30,12 @@ data class EpisodesPage(
     val totalPages: Int
 )
 
+data class PersonCredits(
+    val name: String? = null,
+    val photo: String? = null,
+    val items: List<MediaItem> = emptyList()
+)
+
 class HomeRepository(
     private val api: TmdbApi = TmdbClient.api,
     private val xcreenApi: XcreenApi = XcreenClient.api,
@@ -322,17 +328,22 @@ class HomeRepository(
             .distinctBy { it.id }
     }
 
-    suspend fun loadPersonCredits(person: CastMember): List<MediaItem> {
+    suspend fun loadPersonCredits(person: CastMember): PersonCredits {
         val slug = person.slug?.takeIf { it.isNotBlank() } ?: slugify(person.name)
-        if (slug.isBlank()) return emptyList()
+        if (slug.isBlank()) return PersonCredits()
         val response = xcreenApi.person(
             slug = slug,
             tmdb = person.id?.takeIf { it.isNotBlank() }
         )
-        return response.items.orEmpty()
+        val items = response.items.orEmpty()
             .mapNotNull { it.toMediaItem(MediaKind.MOVIE) }
             .filter { !it.posterPath.isNullOrBlank() && it.slug?.toIntOrNull() != null }
             .distinctBy { it.slug ?: it.id }
+        return PersonCredits(
+            name = response.person?.name?.takeIf { it.isNotBlank() },
+            photo = response.person?.photo?.takeIf { it.isNotBlank() },
+            items = items
+        )
     }
 
     private fun slugify(value: String): String {

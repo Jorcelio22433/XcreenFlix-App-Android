@@ -417,6 +417,8 @@ private fun DetailScreen(
     var personLoading by remember(item.id) { mutableStateOf(false) }
     var personError by remember(item.id) { mutableStateOf(false) }
     var personRetry by remember(item.id) { mutableIntStateOf(0) }
+    var personPhoto by remember(item.id) { mutableStateOf<String?>(null) }
+    var personDisplayName by remember(item.id) { mutableStateOf<String?>(null) }
 
     val crew: List<CastMember> = remember(detail.cast, detail.directors) {
         detail.cast + detail.directors.map { CastMember(name = it, character = "Direção") }
@@ -429,8 +431,13 @@ private fun DetailScreen(
         personLoading = true
         personError = false
         personItems = emptyList()
+        personDisplayName = person.name
+        personPhoto = person.profilePath
         try {
-            personItems = repository.loadPersonCredits(person)
+            val credits = repository.loadPersonCredits(person)
+            personItems = credits.items
+            personDisplayName = credits.name ?: person.name
+            personPhoto = credits.photo ?: person.profilePath
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -546,6 +553,8 @@ private fun DetailScreen(
         selectedPerson?.let { person ->
             PersonCreditsOverlay(
                 person = person,
+                displayName = personDisplayName ?: person.name,
+                photoUrl = personPhoto ?: person.profilePath,
                 items = personItems,
                 loading = personLoading,
                 error = personError,
@@ -840,6 +849,8 @@ private fun DetailInfo(detail: MediaDetail) {
 @Composable
 private fun PersonCreditsOverlay(
     person: CastMember,
+    displayName: String,
+    photoUrl: String?,
     items: List<MediaItem>,
     loading: Boolean,
     error: Boolean,
@@ -853,8 +864,8 @@ private fun PersonCreditsOverlay(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color.Black.copy(alpha = 0.74f),
-                        Color.Black.copy(alpha = 0.90f)
+                        Color.Black.copy(alpha = 0.84f),
+                        Color.Black.copy(alpha = 0.95f)
                     )
                 )
             )
@@ -865,7 +876,7 @@ private fun PersonCreditsOverlay(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -882,26 +893,36 @@ private fun PersonCreditsOverlay(
                         modifier = Modifier.size(24.dp)
                     )
                 }
+                Spacer(Modifier.width(4.dp))
+                PersonAvatar(
+                    photoUrl = photoUrl,
+                    name = displayName,
+                    modifier = Modifier.size(56.dp)
+                )
+                Spacer(Modifier.width(12.dp))
                 Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 6.dp)
+                    modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        text = person.name,
+                        text = displayName,
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
-                            fontSize = 17.sp,
-                            lineHeight = 21.sp
+                            fontSize = 18.sp,
+                            lineHeight = 22.sp
                         ),
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "Participações",
+                        text = when {
+                            loading -> "A carregar participações..."
+                            items.isNotEmpty() -> "Participações • ${items.size} títulos"
+                            else -> "Participações"
+                        },
                         style = MaterialTheme.typography.labelMedium,
-                        color = XfMuted,
+                        color = XfGold.copy(alpha = 0.9f),
                         maxLines = 1
                     )
                 }
@@ -939,7 +960,7 @@ private fun PersonCreditsOverlay(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Nenhum conteúdo encontrado para ${person.name}.",
+                            text = "Nenhum conteúdo encontrado para $displayName.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = XfMuted,
                             textAlign = TextAlign.Center
@@ -966,6 +987,61 @@ private fun PersonCreditsOverlay(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PersonAvatar(
+    photoUrl: String?,
+    name: String,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(XfSurface)
+            .border(1.dp, XfGold.copy(alpha = 0.35f), shape),
+        contentAlignment = Alignment.Center
+    ) {
+        val url = photoUrl?.takeIf { it.isNotBlank() }
+        if (url != null) {
+            SubcomposeAsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(url)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                loading = {
+                    ShimmerBox(
+                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(0.dp)
+                    )
+                },
+                error = {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Person,
+                            contentDescription = null,
+                            tint = XfMuted,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                }
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.Person,
+                contentDescription = null,
+                tint = XfMuted,
+                modifier = Modifier.size(26.dp)
+            )
         }
     }
 }

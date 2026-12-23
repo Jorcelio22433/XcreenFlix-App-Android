@@ -1,11 +1,13 @@
 package com.xcreenflix.app.ui.home
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,8 +40,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -102,8 +107,8 @@ fun HistoryScreen(
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 32.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 items(items, key = { item -> item.slug?.takeIf { it.isNotBlank() } ?: item.id }) { item ->
@@ -113,7 +118,7 @@ fun HistoryScreen(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(4.dp)
-                                .size(23.dp)
+                                .size(24.dp)
                                 .clip(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.72f))
                                 .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
@@ -124,7 +129,7 @@ fun HistoryScreen(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = "Remover do histórico",
                                 tint = Color.White,
-                                modifier = Modifier.size(13.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                         }
                     }
@@ -159,20 +164,20 @@ private fun HistoryTopIcon(
 @Composable
 private fun EmptyHistory(modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "history-empty")
-    val pulse by transition.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.08f,
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1300),
-            repeatMode = RepeatMode.Reverse
+            animation = tween(durationMillis = 7000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
         ),
-        label = "history-empty-pulse"
+        label = "history-empty-spin"
     )
     val glow by transition.animateFloat(
-        initialValue = 0.18f,
-        targetValue = 0.42f,
+        initialValue = 0.14f,
+        targetValue = 0.30f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1300),
+            animation = tween(durationMillis = 1600),
             repeatMode = RepeatMode.Reverse
         ),
         label = "history-empty-glow"
@@ -185,7 +190,7 @@ private fun EmptyHistory(modifier: Modifier = Modifier) {
     ) {
         Box(
             modifier = Modifier
-                .size(150.dp)
+                .size(168.dp)
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
@@ -197,13 +202,41 @@ private fun EmptyHistory(modifier: Modifier = Modifier) {
                 ),
             contentAlignment = Alignment.Center
         ) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { rotationZ = rotation }
+            ) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val stroke = 2.dp.toPx()
+                val outerRadius = size.minDimension / 2f - stroke * 2f
+                drawCircle(
+                    color = XfGold.copy(alpha = 0.22f),
+                    radius = outerRadius,
+                    center = center,
+                    style = Stroke(width = stroke)
+                )
+                drawCircle(
+                    color = XfGold.copy(alpha = 0.85f),
+                    radius = outerRadius,
+                    center = center,
+                    style = Stroke(
+                        width = stroke,
+                        pathEffect = PathEffect.dashPathEffect(
+                            intervals = floatArrayOf(7.dp.toPx(), 7.dp.toPx()),
+                            phase = 0f
+                        )
+                    )
+                )
+                drawCircle(
+                    color = XfGold,
+                    radius = 3.5.dp.toPx(),
+                    center = Offset(center.x + outerRadius, center.y)
+                )
+            }
             Box(
                 modifier = Modifier
-                    .size(92.dp)
-                    .graphicsLayer {
-                        scaleX = pulse
-                        scaleY = pulse
-                    }
+                    .size(112.dp)
                     .clip(CircleShape)
                     .background(XfSurface)
                     .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape),
@@ -213,13 +246,13 @@ private fun EmptyHistory(modifier: Modifier = Modifier) {
                     imageVector = Icons.Rounded.History,
                     contentDescription = null,
                     tint = XfGold,
-                    modifier = Modifier.size(46.dp)
+                    modifier = Modifier.size(52.dp)
                 )
             }
         }
-        Spacer(Modifier.padding(top = 18.dp))
+        Spacer(Modifier.padding(top = 22.dp))
         Text(
-            text = "Sem histórico",
+            text = "Seu histórico está vazio",
             style = MaterialTheme.typography.titleLarge.copy(
                 fontWeight = FontWeight.Bold,
                 fontSize = 20.sp
@@ -229,7 +262,7 @@ private fun EmptyHistory(modifier: Modifier = Modifier) {
         )
         Spacer(Modifier.padding(top = 8.dp))
         Text(
-            text = "Os filmes e séries que você abrir aparecerão aqui.",
+            text = "Os títulos que você abrir neste aparelho aparecerão aqui para facilitar o acesso depois.",
             style = MaterialTheme.typography.bodyMedium,
             color = XfMuted,
             textAlign = TextAlign.Center

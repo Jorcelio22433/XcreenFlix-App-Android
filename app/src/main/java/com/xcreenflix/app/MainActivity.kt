@@ -25,10 +25,12 @@ import com.xcreenflix.app.data.OnboardingPrefs
 import com.xcreenflix.app.ui.home.HomeRoute
 import com.xcreenflix.app.ui.onboarding.LoginScreen
 import com.xcreenflix.app.ui.onboarding.OnboardingRoute
+import com.xcreenflix.app.ui.splash.SplashScreen
 import com.xcreenflix.app.ui.theme.XfBackground
 import com.xcreenflix.app.ui.theme.XcreenFlixTheme
 
 private enum class AppScreen {
+    Splash,
     Onboarding,
     Login,
     Home
@@ -50,9 +52,7 @@ class MainActivity : ComponentActivity() {
                     val context = LocalContext.current
                     val prefs = remember { OnboardingPrefs(context.applicationContext) }
                     var screen by rememberSaveable {
-                        mutableStateOf(
-                            if (prefs.isCompleted()) AppScreen.Home else AppScreen.Onboarding
-                        )
+                        mutableStateOf(AppScreen.Splash)
                     }
 
                     AnimatedContent(
@@ -64,6 +64,16 @@ class MainActivity : ComponentActivity() {
                         label = "root-screen"
                     ) { target ->
                         when (target) {
+                            AppScreen.Splash -> SplashScreen(
+                                onFinished = {
+                                    screen = if (prefs.isCompleted()) {
+                                        AppScreen.Home
+                                    } else {
+                                        AppScreen.Onboarding
+                                    }
+                                }
+                            )
+
                             AppScreen.Onboarding -> OnboardingRoute(
                                 onFinished = { screen = AppScreen.Login }
                             )
