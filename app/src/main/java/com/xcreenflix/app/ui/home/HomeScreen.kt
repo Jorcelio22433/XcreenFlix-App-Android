@@ -103,6 +103,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -216,48 +217,10 @@ fun HomeRoute(
         }
 
         showPedidos -> {
-            val pedidosSnackbarHost = remember { SnackbarHostState() }
-            val pedidosScope = rememberCoroutineScope()
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black)
-            ) {
-                PedidosRoute(
-                    onBack = { showPedidos = false },
-                    onItemClick = { openDetail(it) },
-                    modifier = Modifier
-                        .navigationBarsPadding()
-                        .padding(bottom = 98.dp)
-                )
-                BottomNav(
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    selectedIndex = 3,
-                    onSelect = { index ->
-                        when (index) {
-                            0 -> showPedidos = false
-                            3 -> {}
-                            else -> {
-                                val label = when (index) {
-                                    1 -> "Jogos"
-                                    2 -> "Downloads"
-                                    else -> "Conta"
-                                }
-                                pedidosScope.launch {
-                                    pedidosSnackbarHost.currentSnackbarData?.dismiss()
-                                    pedidosSnackbarHost.showSnackbar("$label na próxima etapa.")
-                                }
-                            }
-                        }
-                    }
-                )
-                SnackbarHost(
-                    hostState = pedidosSnackbarHost,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 110.dp, start = 20.dp, end = 20.dp)
-                )
-            }
+            PedidosRoute(
+                onBack = { showPedidos = false },
+                onItemClick = { openDetail(it) }
+            )
         }
 
         allSection != null -> {
@@ -565,6 +528,16 @@ fun HomeScreen(
                 }
             }
         )
+
+        if (!searchActive) {
+            TvPedidosFab(
+                onClick = onPedidosClick,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 14.dp, bottom = 104.dp)
+            )
+        }
 
         SnackbarHost(
             hostState = snackbarHostState,
@@ -1349,6 +1322,199 @@ private fun TopBarIcon(
             tint = Color.White,
             modifier = Modifier.size(26.dp)
         )
+    }
+}
+
+// ============================================================
+// BOTÃO FLUTUANTE DA TV — ABRE PEDIDOS
+// ============================================================
+
+@Composable
+private fun TvPedidosFab(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "tv-pedidos")
+    val bob by transition.animateFloat(
+        initialValue = -4f,
+        targetValue = 4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1700, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "tv-bob"
+    )
+    val sway by transition.animateFloat(
+        initialValue = -3f,
+        targetValue = 3f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "tv-sway"
+    )
+    val glow by transition.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "tv-glow"
+    )
+    val eyes by transition.animateFloat(
+        initialValue = 0.6f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(850, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "tv-eyes"
+    )
+
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.88f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 600f),
+        label = "tv-press"
+    )
+
+    Box(
+        modifier = modifier
+            .size(72.dp)
+            .graphicsLayer {
+                translationY = bob.dp.toPx()
+                rotationZ = sway
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClickLabel = "Abrir Pedidos",
+                onClick = onClick
+            )
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val u = size.minDimension / 72f
+            val w = size.width
+            val h = size.height
+            val cx = w / 2f
+
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF4EA8FF).copy(alpha = 0.36f * glow),
+                        Color(0xFF4EA8FF).copy(alpha = 0.12f * glow),
+                        Color.Transparent
+                    ),
+                    center = Offset(cx, h * 0.56f),
+                    radius = 35f * u
+                ),
+                radius = 35f * u,
+                center = Offset(cx, h * 0.56f)
+            )
+
+            val antennaColor = Color(0xFF9ADEFF)
+            drawLine(
+                color = antennaColor,
+                start = Offset(26f * u, 27f * u),
+                end = Offset(17f * u, 11f * u),
+                strokeWidth = 3f * u,
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = antennaColor,
+                start = Offset(46f * u, 27f * u),
+                end = Offset(55f * u, 11f * u),
+                strokeWidth = 3f * u,
+                cap = StrokeCap.Round
+            )
+            drawCircle(
+                color = Color(0xFFE6F7FF),
+                radius = 2.2f * u,
+                center = Offset(17f * u, 11f * u)
+            )
+            drawCircle(
+                color = Color(0xFFE6F7FF),
+                radius = 2.2f * u,
+                center = Offset(55f * u, 11f * u)
+            )
+
+            val footColor = Color(0xFF2B8EFF)
+            drawLine(
+                color = footColor,
+                start = Offset(25f * u, 57f * u),
+                end = Offset(21f * u, 64f * u),
+                strokeWidth = 3.2f * u,
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = footColor,
+                start = Offset(47f * u, 57f * u),
+                end = Offset(51f * u, 64f * u),
+                strokeWidth = 3.2f * u,
+                cap = StrokeCap.Round
+            )
+
+            drawRoundRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(Color(0xFF7DD4FF), Color(0xFF2D8CFF), Color(0xFF155CEB)),
+                    start = Offset(10f * u, 23f * u),
+                    end = Offset(62f * u, 59f * u)
+                ),
+                topLeft = Offset(10f * u, 23f * u),
+                size = Size(52f * u, 35f * u),
+                cornerRadius = CornerRadius(10f * u, 10f * u)
+            )
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.38f),
+                topLeft = Offset(11f * u, 24f * u),
+                size = Size(50f * u, 33f * u),
+                cornerRadius = CornerRadius(9f * u, 9f * u),
+                style = Stroke(width = 1.2f * u)
+            )
+
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0xFF0B2C55), Color(0xFF041225)),
+                    startY = 29f * u,
+                    endY = 49f * u
+                ),
+                topLeft = Offset(17f * u, 29f * u),
+                size = Size(38f * u, 20f * u),
+                cornerRadius = CornerRadius(5.5f * u, 5.5f * u)
+            )
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.16f),
+                topLeft = Offset(19f * u, 31f * u),
+                size = Size(15f * u, 2.2f * u),
+                cornerRadius = CornerRadius(1.1f * u, 1.1f * u)
+            )
+
+            val eyeHeight = 9f * u * eyes
+            val eyeWidth = 3.6f * u
+            val eyeTop = 39f * u - eyeHeight / 2f
+            drawRoundRect(
+                color = Color.White,
+                topLeft = Offset(31.5f * u - eyeWidth / 2f, eyeTop),
+                size = Size(eyeWidth, eyeHeight),
+                cornerRadius = CornerRadius(eyeWidth / 2f, eyeWidth / 2f)
+            )
+            drawRoundRect(
+                color = Color.White,
+                topLeft = Offset(40.5f * u - eyeWidth / 2f, eyeTop),
+                size = Size(eyeWidth, eyeHeight),
+                cornerRadius = CornerRadius(eyeWidth / 2f, eyeWidth / 2f)
+            )
+
+            drawCircle(
+                color = Color(0xFF9BE3FF).copy(alpha = 0.9f),
+                radius = 1.6f * u,
+                center = Offset(51f * u, 54f * u)
+            )
+        }
     }
 }
 
