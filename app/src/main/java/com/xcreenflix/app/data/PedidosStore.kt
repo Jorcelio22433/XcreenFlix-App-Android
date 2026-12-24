@@ -10,6 +10,7 @@ data class PedidoMessage(
     val role: String = "user",
     val content: String = "",
     val items: List<MediaItem> = emptyList(),
+    val people: List<CastMember>? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
 

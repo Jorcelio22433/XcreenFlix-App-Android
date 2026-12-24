@@ -10,6 +10,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Star
@@ -64,6 +66,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -86,6 +89,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
+import com.xcreenflix.app.data.CastMember
+import com.xcreenflix.app.data.HomeRepository
 import com.xcreenflix.app.data.MediaItem
 import com.xcreenflix.app.data.PedidoHistoryDto
 import com.xcreenflix.app.data.PedidoMessage
@@ -126,12 +131,42 @@ fun PedidosRoute(
     var error by remember { mutableStateOf<String?>(null) }
     var showHistory by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
+    val repository = remember { HomeRepository() }
+    var selectedPerson by remember { mutableStateOf<CastMember?>(null) }
+    var personItems by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var personLoading by remember { mutableStateOf(false) }
+    var personError by remember { mutableStateOf(false) }
+    var personRetry by remember { mutableIntStateOf(0) }
+    var personPhoto by remember { mutableStateOf<String?>(null) }
+    var personDisplayName by remember { mutableStateOf<String?>(null) }
 
     val activeThread = threads.firstOrNull { it.id == activeId }
     val messages = activeThread?.messages.orEmpty()
     val listState = rememberLazyListState()
 
-    BackHandler(enabled = !showHistory && !showClearConfirm) { onBack() }
+    BackHandler(enabled = !showHistory && !showClearConfirm && selectedPerson == null) { onBack() }
+    BackHandler(enabled = selectedPerson != null) { selectedPerson = null }
+
+    LaunchedEffect(selectedPerson, personRetry) {
+        val person = selectedPerson ?: return@LaunchedEffect
+        personLoading = true
+        personError = false
+        personItems = emptyList()
+        personDisplayName = person.name
+        personPhoto = person.profilePath
+        try {
+            val credits = repository.loadPersonCredits(person)
+            personItems = credits.items
+            personDisplayName = credits.name ?: person.name
+            personPhoto = credits.photo ?: person.profilePath
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            personError = true
+        } finally {
+            personLoading = false
+        }
+    }
 
     val extraCount = (if (sending) 1 else 0) + (if (error != null) 1 else 0)
     LaunchedEffect(activeId, messages.size, sending, error) {
@@ -153,17 +188,19 @@ fun PedidosRoute(
             try {
                 val response = PedidosRepository.ask(
                     message = userText,
-                    history = history.takeLast(8).map { PedidoHistoryDto(it.role, it.content) },
+                    history = history.takeLast(8).map { PedidoHistoryDto(it.role, historyLine(it)) },
                     limit = 6
                 )
                 val reply = response.reply?.trim().orEmpty().ifBlank {
                     "Não consegui gerar uma resposta agora. Tenta novamente."
                 }
                 val items = response.items.mapNotNull { it.toMediaItem() }
+                val people = response.people.mapNotNull { it.toCastMember() }
                 val assistant = PedidoMessage(
                     role = "assistant",
                     content = reply,
-                    items = items
+                    items = items,
+                    people = people
                 )
                 val current = threads.firstOrNull { it.id == threadId } ?: return@launch
                 val updated = current.copy(
@@ -285,7 +322,11 @@ fun PedidosRoute(
                             if (message.role == "user") {
                                 UserBubble(message)
                             } else {
-                                AssistantBubble(message = message, onItemClick = onItemClick)
+                                AssistantBubble(
+                                    message = message,
+                                    onItemClick = onItemClick,
+                                    onPersonClick = { selectedPerson = it }
+                                )
                             }
                         }
                         if (sending) {
@@ -311,6 +352,34 @@ fun PedidosRoute(
                 sending = sending,
                 onSend = { submit(input) }
             )
+        }
+
+        selectedPerson?.let { person ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+            ) {
+                PersonCreditsOverlay(
+                    person = person,
+                    displayName = personDisplayName ?: person.name,
+                    photoUrl = personPhoto ?: person.profilePath,
+                    items = personItems,
+                    loading = personLoading,
+                    error = personError,
+                    onRetry = { personRetry += 1 },
+                    onClose = { selectedPerson = null },
+                    onItemClick = { media ->
+                        selectedPerson = null
+                        onItemClick(media)
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
     }
 
@@ -578,8 +647,10 @@ private fun UserBubble(message: PedidoMessage) {
 @Composable
 private fun AssistantBubble(
     message: PedidoMessage,
-    onItemClick: (MediaItem) -> Unit
+    onItemClick: (MediaItem) -> Unit,
+    onPersonClick: (CastMember) -> Unit
 ) {
+    val people = message.people.orEmpty()
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top
@@ -595,6 +666,30 @@ private fun AssistantBubble(
                 ),
                 color = XfText
             )
+            if (people.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "Autores e elenco",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.5.sp
+                    ),
+                    color = XfGold
+                )
+                Spacer(Modifier.height(8.dp))
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(end = 8.dp)
+                ) {
+                    items(
+                        items = people,
+                        key = { "${it.id ?: it.name}-${it.character ?: ""}" }
+                    ) { person ->
+                        PedidoPersonCard(person = person, onClick = { onPersonClick(person) })
+                    }
+                }
+            }
             if (message.items.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 LazyRow(
@@ -612,6 +707,124 @@ private fun AssistantBubble(
             }
         }
     }
+}
+
+@Composable
+private fun PedidoPersonCard(
+    person: CastMember,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .width(84.dp)
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        PedidoPersonPhoto(
+            person = person,
+            modifier = Modifier.size(68.dp)
+        )
+        Spacer(Modifier.height(5.dp))
+        Text(
+            text = person.name,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.5.sp,
+                lineHeight = 14.sp
+            ),
+            color = XfText,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        val role = person.character?.trim()?.takeIf { it.isNotBlank() }
+        if (role != null) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = role,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+                color = XfMuted,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun PedidoPersonPhoto(
+    person: CastMember,
+    modifier: Modifier = Modifier
+) {
+    val shape = CircleShape
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(XfSurface)
+            .border(1.dp, XfGold.copy(alpha = 0.35f), shape),
+        contentAlignment = Alignment.Center
+    ) {
+        val url = person.profilePath?.takeIf { it.isNotBlank() }
+        if (url == null) {
+            Icon(
+                imageVector = Icons.Rounded.Person,
+                contentDescription = null,
+                tint = XfMuted,
+                modifier = Modifier.size(28.dp)
+            )
+        } else {
+            SubcomposeAsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(url)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = person.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                loading = {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(XfSurface)
+                    )
+                },
+                error = {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(XfSurface),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Person,
+                            contentDescription = null,
+                            tint = XfMuted,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                }
+            )
+        }
+    }
+}
+
+private fun historyLine(message: PedidoMessage): String {
+    val extras = buildList {
+        if (message.items.isNotEmpty()) {
+            add(
+                "Títulos TMDB: " + message.items.joinToString(" | ") { item ->
+                    item.title + (item.year?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "")
+                }
+            )
+        }
+        val people = message.people.orEmpty()
+        if (people.isNotEmpty()) {
+            add("Pessoas: " + people.joinToString(" | ") { it.name })
+        }
+    }
+    if (extras.isEmpty()) return message.content
+    return message.content + "\n\n[" + extras.joinToString("; ") + "]"
 }
 
 @Composable

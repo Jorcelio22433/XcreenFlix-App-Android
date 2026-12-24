@@ -965,7 +965,7 @@ private fun DetailInfo(detail: MediaDetail) {
 }
 
 @Composable
-private fun PersonCreditsOverlay(
+internal fun PersonCreditsOverlay(
     person: CastMember,
     displayName: String,
     photoUrl: String?,
@@ -1034,14 +1034,18 @@ private fun PersonCreditsOverlay(
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = when {
-                            loading -> "A carregar participações..."
-                            items.isNotEmpty() -> "Participações • ${items.size} títulos"
-                            else -> "Participações"
-                        },
+                        text = listOfNotNull(
+                            person.character?.trim()?.takeIf { it.isNotBlank() },
+                            when {
+                                loading -> "A carregar participações..."
+                                items.isNotEmpty() -> "Participações • ${items.size} títulos"
+                                else -> "Participações"
+                            }
+                        ).joinToString(" • "),
                         style = MaterialTheme.typography.labelMedium,
                         color = XfGold.copy(alpha = 0.9f),
-                        maxLines = 1
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

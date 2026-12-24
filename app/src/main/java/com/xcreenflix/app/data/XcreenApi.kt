@@ -146,10 +146,32 @@ data class PedidoItemDto(
     }
 }
 
+data class PedidoPersonDto(
+    @SerializedName("id") val id: String? = null,
+    @SerializedName("tmdb_id") val tmdbId: String? = null,
+    @SerializedName("slug") val slug: String? = null,
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("photo") val photo: String? = null,
+    @SerializedName("role") val role: String? = null,
+    @SerializedName("character") val character: String? = null
+) {
+    fun toCastMember(): CastMember? {
+        val displayName = name?.takeIf { it.isNotBlank() } ?: return null
+        return CastMember(
+            id = (tmdbId ?: id)?.takeIf { it.isNotBlank() },
+            slug = slug?.takeIf { it.isNotBlank() },
+            name = displayName,
+            character = (role ?: character)?.takeIf { it.isNotBlank() },
+            profilePath = photo?.takeIf { it.isNotBlank() }
+        )
+    }
+}
+
 data class PedidoResponseDto(
     @SerializedName("reply") val reply: String? = null,
     @SerializedName("intent") val intent: String? = null,
     @SerializedName("items") val items: List<PedidoItemDto> = emptyList(),
+    @SerializedName("people") val people: List<PedidoPersonDto> = emptyList(),
     @SerializedName("total") val total: Int = 0,
     @SerializedName("error") val error: String? = null,
     @SerializedName("detail") val detail: String? = null
