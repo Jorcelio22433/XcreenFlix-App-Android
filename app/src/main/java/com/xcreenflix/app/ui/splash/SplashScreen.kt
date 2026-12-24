@@ -216,8 +216,14 @@ private fun OfflineDialog(
             skipPartiallyExpanded = true,
             confirmValueChange = { false } // só some quando a internet volta
         ),
-        containerColor = Color(0xFF1D1819),
+        containerColor = Color.Black,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        // contorno fino para o diálogo preto se destacar do fundo preto
+        modifier = Modifier.border(
+            1.dp,
+            Color.White.copy(alpha = 0.14f),
+            RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        ),
         scrimColor = Color.Black.copy(alpha = 0.55f)
     ) {
         // o conteúdo também surge com fade + subida suave

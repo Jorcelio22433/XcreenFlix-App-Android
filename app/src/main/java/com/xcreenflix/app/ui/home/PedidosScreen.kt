@@ -1,5 +1,22 @@
 package com.xcreenflix.app.ui.home
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.composed
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.Crossfade
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -97,10 +114,7 @@ import com.xcreenflix.app.data.PedidoMessage
 import com.xcreenflix.app.data.PedidoThread
 import com.xcreenflix.app.data.PedidosRepository
 import com.xcreenflix.app.data.PedidosStore
-import com.xcreenflix.app.ui.theme.XfGold
-import com.xcreenflix.app.ui.theme.XfGoldLight
 import com.xcreenflix.app.ui.theme.XfMuted
-import com.xcreenflix.app.ui.theme.XfOnGold
 import com.xcreenflix.app.ui.theme.XfRed
 import com.xcreenflix.app.ui.theme.XfSurface
 import com.xcreenflix.app.ui.theme.XfSurfaceElevated
@@ -111,10 +125,11 @@ import retrofit2.HttpException
 import java.io.IOException
 import java.util.UUID
 
-private val PedidosBg = Color(0xFF08080A)
-private val PedidosInputBg = Color(0xFF18181C)
-private val PedidosUserBubble = Color(0xFF28282F)
-private val PedidosSheetBg = Color(0xFF151518)
+private val PedidosBg = Color.Black
+private val PedidosAccent = Color.White
+private val PedidosInputBg = Color(0xFF0B0B0D)
+private val PedidosUserBubble = Color(0xFF1C1C20)
+private val PedidosSheetBg = Color.Black
 
 @Composable
 fun PedidosRoute(
@@ -273,40 +288,32 @@ fun PedidosRoute(
             .fillMaxSize()
             .background(PedidosBg)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(260.dp)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            XfGold.copy(alpha = 0.10f),
-                            XfGold.copy(alpha = 0.025f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .imePadding()
         ) {
-            PedidosTopBar(
-                canStartNew = !sending,
-                onBack = onBack,
-                onHistory = { showHistory = true },
-                onNewChat = { newChat() }
-            )
+            Box(modifier = appear()) {
+                PedidosTopBar(
+                    canStartNew = !sending,
+                    onBack = onBack,
+                    onHistory = { showHistory = true },
+                    onNewChat = { newChat() }
+                )
+            }
 
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
             ) {
-                if (messages.isEmpty() && !sending && error == null) {
+                Crossfade(
+                    targetState = messages.isEmpty() && !sending && error == null,
+                    animationSpec = tween(320),
+                    label = "pedidos-content"
+                ) { showEmpty ->
+                if (showEmpty) {
                     EmptyPedidos(
                         modifier = Modifier.fillMaxSize(),
                         onSuggestion = { suggestion -> submit(suggestion) }
@@ -319,44 +326,51 @@ fun PedidosRoute(
                         verticalArrangement = Arrangement.spacedBy(18.dp)
                     ) {
                         items(messages, key = { it.id }) { message ->
-                            if (message.role == "user") {
-                                UserBubble(message)
-                            } else {
-                                AssistantBubble(
-                                    message = message,
-                                    onItemClick = onItemClick,
-                                    onPersonClick = { selectedPerson = it }
-                                )
+                            Box(modifier = appear()) {
+                                if (message.role == "user") {
+                                    UserBubble(message)
+                                } else {
+                                    AssistantBubble(
+                                        message = message,
+                                        onItemClick = onItemClick,
+                                        onPersonClick = { selectedPerson = it }
+                                    )
+                                }
                             }
                         }
                         if (sending) {
-                            item(key = "typing") { TypingBubble() }
+                            item(key = "typing") { Box(modifier = appear()) { TypingBubble() } }
                         }
                         if (error != null) {
                             item(key = "error") {
+                                Box(modifier = appear()) {
                                 PedidoErrorBubble(
                                     message = error.orEmpty(),
                                     canRetry = messages.lastOrNull()?.role == "user",
                                     onRetry = { retryLast() },
                                     onDismiss = { error = null }
                                 )
+                                }
                             }
                         }
                     }
                 }
+                }
             }
 
-            PedidosInputBar(
-                value = input,
-                onValueChange = { if (it.length <= 700) input = it },
-                sending = sending,
-                onSend = { submit(input) }
-            )
+            Box(modifier = appear(150)) {
+                PedidosInputBar(
+                    value = input,
+                    onValueChange = { if (it.length <= 700) input = it },
+                    sending = sending,
+                    onSend = { submit(input) }
+                )
+            }
         }
 
         selectedPerson?.let { person ->
             Box(
-                modifier = Modifier
+                modifier = appear()
                     .fillMaxSize()
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -404,7 +418,9 @@ fun PedidosRoute(
     if (showClearConfirm) {
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
-            containerColor = Color(0xFF1A1A1E),
+            containerColor = Color.Black,
+            shape = RoundedCornerShape(28.dp),
+            modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(28.dp)),
             title = {
                 Text(
                     text = "Limpar todas as conversas?",
@@ -479,7 +495,7 @@ private fun PedidosTopBar(
                     modifier = Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(XfGold)
+                        .background(PedidosAccent)
                 )
                 Spacer(Modifier.width(5.dp))
                 Text(
@@ -516,10 +532,10 @@ private fun PedidosIconButton(
     val shape = CircleShape
     Box(
         modifier = Modifier
+            .bounceClick(onClick = onClick)
             .size(42.dp)
             .clip(shape)
-            .background(if (highlighted) Color.White.copy(alpha = 0.05f) else Color.Transparent)
-            .clickable(onClick = onClick),
+            .background(if (highlighted) Color.White.copy(alpha = 0.08f) else Color.Transparent),
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -543,30 +559,43 @@ private fun EmptyPedidos(
         "Filmes de ação para hoje",
         "Fala-me sobre Interestelar"
     )
+    val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(
+        initialValue = 1f,
+        targetValue = 1.07f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulse-scale"
+    )
     Column(
         modifier = modifier.padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Box(
-            modifier = Modifier
+            modifier = appear(0)
+                .graphicsLayer {
+                    scaleX = pulse
+                    scaleY = pulse
+                }
                 .size(72.dp)
                 .clip(CircleShape)
                 .background(
                     Brush.linearGradient(
                         colors = listOf(
-                            XfGold.copy(alpha = 0.26f),
-                            XfGold.copy(alpha = 0.08f)
+                            PedidosAccent.copy(alpha = 0.26f),
+                            PedidosAccent.copy(alpha = 0.08f)
                         )
                     )
                 )
-                .border(1.dp, XfGold.copy(alpha = 0.30f), CircleShape),
+                .border(1.dp, PedidosAccent.copy(alpha = 0.30f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Rounded.AutoAwesome,
                 contentDescription = null,
-                tint = XfGold,
+                tint = PedidosAccent,
                 modifier = Modifier.size(32.dp)
             )
         }
@@ -579,7 +608,8 @@ private fun EmptyPedidos(
                 lineHeight = 29.sp
             ),
             color = XfText,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            modifier = appear(120)
         )
         Spacer(Modifier.height(8.dp))
         Text(
@@ -587,11 +617,11 @@ private fun EmptyPedidos(
             style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 19.sp),
             color = XfMuted,
             textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(max = 310.dp)
+            modifier = appear(220).widthIn(max = 310.dp)
         )
         Spacer(Modifier.height(24.dp))
         FlowRow(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = appear(320).fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -599,10 +629,10 @@ private fun EmptyPedidos(
                 val shape = RoundedCornerShape(15.dp)
                 Box(
                     modifier = Modifier
+                        .bounceClick { onSuggestion(suggestion) }
                         .clip(shape)
-                        .background(Color(0xFF141417))
-                        .border(1.dp, Color.White.copy(alpha = 0.09f), shape)
-                        .clickable { onSuggestion(suggestion) }
+                        .background(Color(0xFF0E0E10))
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     Text(
@@ -625,22 +655,54 @@ private fun UserBubble(message: PedidoMessage) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.End
     ) {
-        Box(
+        Column(
             modifier = Modifier
-                .widthIn(max = 300.dp)
-                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp))
+                .widthIn(max = 310.dp)
+                .clip(TailBubbleShape())
                 .background(PedidosUserBubble)
-                .padding(horizontal = 15.dp, vertical = 11.dp)
+                // o fim leva a folga da ponta do balão (8 dp)
+                .padding(start = 12.dp, end = 20.dp, top = 8.dp, bottom = 8.dp)
         ) {
             Text(
                 text = message.content,
                 style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 14.5.sp,
-                    lineHeight = 21.sp
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.sp
                 ),
                 color = XfText
             )
         }
+    }
+}
+
+/** Balão com cantos arredondados e a "ponta" no canto superior direito. */
+private class TailBubbleShape(
+    private val radius: Dp = 14.dp,
+    private val tail: Dp = 8.dp
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density
+    ): Outline {
+        val r = with(density) { radius.toPx() }
+        val t = with(density) { tail.toPx() }
+        val w = size.width
+        val h = size.height
+        val body = w - t
+        val path = Path().apply {
+            moveTo(r, 0f)
+            lineTo(w, 0f)                                  // aresta de cima até a ponta
+            quadraticBezierTo(body, 0f, body, t * 1.4f)    // curva da ponta para a lateral
+            lineTo(body, h - r)
+            arcTo(Rect(body - 2 * r, h - 2 * r, body, h), 0f, 90f, false)
+            lineTo(r, h)
+            arcTo(Rect(0f, h - 2 * r, 2 * r, h), 90f, 90f, false)
+            lineTo(0f, r)
+            arcTo(Rect(0f, 0f, 2 * r, 2 * r), 180f, 90f, false)
+            close()
+        }
+        return Outline.Generic(path)
     }
 }
 
@@ -661,8 +723,8 @@ private fun AssistantBubble(
             Text(
                 text = message.content,
                 style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 14.5.sp,
-                    lineHeight = 22.sp
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp
                 ),
                 color = XfText
             )
@@ -674,7 +736,7 @@ private fun AssistantBubble(
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 11.5.sp
                     ),
-                    color = XfGold
+                    color = PedidosAccent
                 )
                 Spacer(Modifier.height(8.dp))
                 LazyRow(
@@ -716,8 +778,8 @@ private fun PedidoPersonCard(
 ) {
     Column(
         modifier = Modifier
-            .width(84.dp)
-            .clickable(onClick = onClick),
+            .bounceClick(onClick = onClick)
+            .width(84.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         PedidoPersonPhoto(
@@ -762,7 +824,7 @@ private fun PedidoPersonPhoto(
         modifier = modifier
             .clip(shape)
             .background(XfSurface)
-            .border(1.dp, XfGold.copy(alpha = 0.35f), shape),
+            .border(1.dp, PedidosAccent.copy(alpha = 0.35f), shape),
         contentAlignment = Alignment.Center
     ) {
         val url = person.profilePath?.takeIf { it.isNotBlank() }
@@ -835,7 +897,7 @@ private fun AssistantAvatar() {
             .clip(CircleShape)
             .background(
                 Brush.linearGradient(
-                    colors = listOf(XfGoldLight, XfGold)
+                    colors = listOf(Color.White, Color(0xFFCFCFD4))
                 )
             ),
         contentAlignment = Alignment.Center
@@ -843,7 +905,7 @@ private fun AssistantAvatar() {
         Icon(
             imageVector = Icons.Rounded.AutoAwesome,
             contentDescription = null,
-            tint = XfOnGold,
+            tint = Color.Black,
             modifier = Modifier.size(16.dp)
         )
     }
@@ -879,7 +941,7 @@ private fun TypingBubble() {
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF151519))
+                .background(Color(0xFF0E0E10))
                 .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))
                 .padding(horizontal = 14.dp, vertical = 13.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -890,7 +952,7 @@ private fun TypingBubble() {
                     modifier = Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(XfGold.copy(alpha = alphaValue))
+                        .background(PedidosAccent.copy(alpha = alphaValue))
                 )
             }
         }
@@ -905,8 +967,8 @@ private fun PedidoMediaCard(
     val shape = RoundedCornerShape(12.dp)
     Column(
         modifier = Modifier
+            .bounceClick(onClick = onClick)
             .width(126.dp)
-            .clickable(onClick = onClick)
     ) {
         Box(
             modifier = Modifier
@@ -960,7 +1022,7 @@ private fun PedidoMediaCard(
                     Icon(
                         imageVector = Icons.Rounded.Star,
                         contentDescription = null,
-                        tint = XfGold,
+                        tint = PedidosAccent,
                         modifier = Modifier.size(10.dp)
                     )
                     Spacer(Modifier.width(2.dp))
@@ -1026,7 +1088,7 @@ private fun PedidoErrorBubble(
             modifier = Modifier
                 .weight(1f)
                 .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF171315))
+                .background(Color(0xFF0E0A0A))
                 .border(1.dp, XfRed.copy(alpha = 0.20f), RoundedCornerShape(16.dp))
                 .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
@@ -1042,22 +1104,22 @@ private fun PedidoErrorBubble(
                 if (canRetry) {
                     Row(
                         modifier = Modifier
+                            .bounceClick(onClick = onRetry)
                             .clip(RoundedCornerShape(9.dp))
-                            .clickable(onClick = onRetry)
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
                             contentDescription = null,
-                            tint = XfGold,
+                            tint = PedidosAccent,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(Modifier.width(5.dp))
                         Text(
                             text = "Tentar novamente",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = XfGold
+                            color = PedidosAccent
                         )
                     }
                     Spacer(Modifier.width(14.dp))
@@ -1067,8 +1129,8 @@ private fun PedidoErrorBubble(
                     style = MaterialTheme.typography.labelMedium,
                     color = XfMuted,
                     modifier = Modifier
+                        .bounceClick(onClick = onDismiss)
                         .clip(RoundedCornerShape(9.dp))
-                        .clickable(onClick = onDismiss)
                         .padding(vertical = 4.dp)
                 )
             }
@@ -1084,6 +1146,11 @@ private fun PedidosInputBar(
     onSend: () -> Unit
 ) {
     val enabled = value.isNotBlank() && !sending
+    val borderColor by animateColorAsState(
+        targetValue = if (enabled || sending) Color.White.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.14f),
+        animationSpec = tween(250),
+        label = "input-border"
+    )
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1102,7 +1169,7 @@ private fun PedidosInputBar(
                 .background(PedidosInputBg)
                 .border(
                     width = 1.dp,
-                    color = if (enabled || sending) XfGold.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.10f),
+                    color = borderColor,
                     shape = RoundedCornerShape(26.dp)
                 )
                 .padding(start = 16.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
@@ -1116,19 +1183,22 @@ private fun PedidosInputBar(
                     lineHeight = 20.sp,
                     color = XfText
                 ),
-                cursorBrush = SolidColor(XfGold),
+                cursorBrush = SolidColor(PedidosAccent),
                 maxLines = 4,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { onSend() }),
                 modifier = Modifier
                     .weight(1f)
-                    .padding(top = 8.dp, bottom = 9.dp, end = 8.dp),
+                    .padding(top = 10.dp, bottom = 10.dp, end = 8.dp),
                 decorationBox = { innerTextField ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         if (value.isEmpty()) {
                             Text(
-                                text = "Escreve o teu pedido...",
-                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.5.sp),
+                                text = "Escreve teu pedido...",
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontSize = 14.5.sp,
+                                    lineHeight = 20.sp
+                                ),
                                 color = XfMuted.copy(alpha = 0.8f)
                             )
                         }
@@ -1138,30 +1208,29 @@ private fun PedidosInputBar(
             )
             Box(
                 modifier = Modifier
-                    .padding(bottom = 1.dp)
+                    .bounceClick(enabled = enabled, onClick = onSend)
                     .size(40.dp)
                     .clip(CircleShape)
                     .background(
                         if (enabled) {
-                            Brush.linearGradient(colors = listOf(XfGoldLight, XfGold))
+                            Brush.linearGradient(colors = listOf(Color.White, Color(0xFFCFCFD4)))
                         } else {
                             Brush.linearGradient(colors = listOf(XfSurfaceElevated, XfSurfaceElevated))
                         }
-                    )
-                    .clickable(enabled = enabled, onClick = onSend),
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 if (sending) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(17.dp),
-                        color = XfGold,
+                        color = PedidosAccent,
                         strokeWidth = 2.dp
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.Send,
                         contentDescription = "Enviar pedido",
-                        tint = if (enabled) XfOnGold else XfMuted.copy(alpha = 0.7f),
+                        tint = if (enabled) Color.Black else XfMuted.copy(alpha = 0.7f),
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -1194,6 +1263,11 @@ private fun HistorySheet(
         sheetState = sheetState,
         containerColor = PedidosSheetBg,
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        modifier = Modifier.border(
+            1.dp,
+            Color.White.copy(alpha = 0.14f),
+            RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
+        ),
         dragHandle = {
             Box(
                 modifier = Modifier
@@ -1219,7 +1293,7 @@ private fun HistorySheet(
                 Icon(
                     imageVector = Icons.Rounded.History,
                     contentDescription = null,
-                    tint = XfGold,
+                    tint = PedidosAccent,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(Modifier.width(8.dp))
@@ -1238,8 +1312,8 @@ private fun HistorySheet(
                         style = MaterialTheme.typography.labelMedium,
                         color = XfMuted,
                         modifier = Modifier
+                            .bounceClick(onClick = onClearAll)
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable(onClick = onClearAll)
                             .padding(horizontal = 8.dp, vertical = 6.dp)
                     )
                 }
@@ -1255,7 +1329,7 @@ private fun HistorySheet(
                         modifier = Modifier
                             .size(46.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF222227)),
+                            .background(Color(0xFF161618)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -1288,12 +1362,14 @@ private fun HistorySheet(
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     items(threads, key = { it.id }) { thread ->
-                        ConversationRow(
-                            thread = thread,
-                            active = thread.id == activeId,
-                            onClick = { onSelect(thread.id) },
-                            onDelete = { onDelete(thread.id) }
-                        )
+                        Box(modifier = appear(minOf(threads.indexOf(thread), 6) * 45)) {
+                            ConversationRow(
+                                thread = thread,
+                                active = thread.id == activeId,
+                                onClick = { onSelect(thread.id) },
+                                onDelete = { onDelete(thread.id) }
+                            )
+                        }
                     }
                 }
             }
@@ -1311,10 +1387,10 @@ private fun ConversationRow(
     val shape = RoundedCornerShape(14.dp)
     Row(
         modifier = Modifier
+            .bounceClick(onClick = onClick)
             .fillMaxWidth()
             .clip(shape)
-            .background(if (active) Color(0xFF222227) else Color.Transparent)
-            .clickable(onClick = onClick)
+            .background(if (active) Color(0xFF161618) else Color.Transparent)
             .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1322,13 +1398,13 @@ private fun ConversationRow(
             modifier = Modifier
                 .size(34.dp)
                 .clip(CircleShape)
-                .background(XfGold.copy(alpha = 0.12f)),
+                .background(PedidosAccent.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Rounded.ChatBubbleOutline,
                 contentDescription = null,
-                tint = XfGold,
+                tint = PedidosAccent,
                 modifier = Modifier.size(16.dp)
             )
         }
@@ -1361,9 +1437,9 @@ private fun ConversationRow(
         }
         Box(
             modifier = Modifier
+                .bounceClick(onClick = onDelete)
                 .size(38.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onDelete),
+                .clip(CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -1385,4 +1461,52 @@ private fun friendlyPedidoError(error: Exception): String = when (error) {
     }
     is IOException -> "Sem ligação à internet. Verifica a ligação e tenta novamente."
     else -> error.message?.takeIf { it.isNotBlank() } ?: "Não foi possível enviar o pedido. Tenta novamente."
+}
+
+/** Clique com efeito "mola": o item encolhe ao tocar e volta ao soltar. Usar no INÍCIO da cadeia de modifiers. */
+private fun Modifier.bounceClick(
+    enabled: Boolean = true,
+    onClick: () -> Unit
+): Modifier = composed {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.93f else 1f,
+        animationSpec = spring(dampingRatio = 0.5f, stiffness = 500f),
+        label = "bounce"
+    )
+    this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .clickable(
+            interactionSource = source,
+            indication = null,
+            enabled = enabled,
+            onClick = onClick
+        )
+}
+
+/** Surge com fade + subida suave. Corre uma vez por item, mesmo ao rolar a lista. */
+@Composable
+private fun appear(delayMillis: Int = 0): Modifier {
+    var shown by rememberSaveable { mutableStateOf(false) }
+    val progress = remember { Animatable(if (shown) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (!shown) {
+            progress.animateTo(
+                1f,
+                tween(450, delayMillis = delayMillis, easing = FastOutSlowInEasing)
+            )
+            shown = true
+        }
+    }
+    return Modifier.graphicsLayer {
+        alpha = progress.value
+        translationY = (1f - progress.value) * 28.dp.toPx()
+        val sc = 0.96f + 0.04f * progress.value
+        scaleX = sc
+        scaleY = sc
+    }
 }
