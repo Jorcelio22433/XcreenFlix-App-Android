@@ -1263,19 +1263,23 @@ private fun HistorySheet(
         sheetState = sheetState,
         containerColor = PedidosSheetBg,
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
-        modifier = Modifier.border(
-            1.dp,
-            Color.White.copy(alpha = 0.14f),
-            RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
-        ),
         dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 10.dp, bottom = 4.dp)
-                    .size(width = 38.dp, height = 4.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.22f))
-            )
+            // linha fina no topo do diálogo (dentro do próprio diálogo) + a barrinha
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Color.White.copy(alpha = 0.14f))
+                )
+                Box(
+                    modifier = Modifier
+                        .padding(top = 10.dp, bottom = 4.dp)
+                        .size(width = 38.dp, height = 4.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.22f))
+                )
+            }
         }
     ) {
         Column(

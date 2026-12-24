@@ -216,10 +216,48 @@ fun HomeRoute(
         }
 
         showPedidos -> {
-            PedidosRoute(
-                onBack = { showPedidos = false },
-                onItemClick = { openDetail(it) }
-            )
+            val pedidosSnackbarHost = remember { SnackbarHostState() }
+            val pedidosScope = rememberCoroutineScope()
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+            ) {
+                PedidosRoute(
+                    onBack = { showPedidos = false },
+                    onItemClick = { openDetail(it) },
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .padding(bottom = 98.dp)
+                )
+                BottomNav(
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    selectedIndex = 3,
+                    onSelect = { index ->
+                        when (index) {
+                            0 -> showPedidos = false
+                            3 -> {}
+                            else -> {
+                                val label = when (index) {
+                                    1 -> "Jogos"
+                                    2 -> "Downloads"
+                                    else -> "Conta"
+                                }
+                                pedidosScope.launch {
+                                    pedidosSnackbarHost.currentSnackbarData?.dismiss()
+                                    pedidosSnackbarHost.showSnackbar("$label na próxima etapa.")
+                                }
+                            }
+                        }
+                    }
+                )
+                SnackbarHost(
+                    hostState = pedidosSnackbarHost,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 110.dp, start = 20.dp, end = 20.dp)
+                )
+            }
         }
 
         allSection != null -> {

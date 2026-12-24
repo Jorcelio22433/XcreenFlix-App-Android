@@ -216,14 +216,26 @@ private fun OfflineDialog(
             skipPartiallyExpanded = true,
             confirmValueChange = { false } // só some quando a internet volta
         ),
-        containerColor = Color.Black,
+        containerColor = Color(0xFF131316),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        // contorno fino para o diálogo preto se destacar do fundo preto
-        modifier = Modifier.border(
-            1.dp,
-            Color.White.copy(alpha = 0.14f),
-            RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-        ),
+        dragHandle = {
+            // linha fina no topo do diálogo (dentro do próprio diálogo) + a barrinha
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Color.White.copy(alpha = 0.14f))
+                )
+                Box(
+                    modifier = Modifier
+                        .padding(top = 10.dp, bottom = 10.dp)
+                        .size(width = 32.dp, height = 4.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.4f))
+                )
+            }
+        },
         scrimColor = Color.Black.copy(alpha = 0.55f)
     ) {
         // o conteúdo também surge com fade + subida suave
