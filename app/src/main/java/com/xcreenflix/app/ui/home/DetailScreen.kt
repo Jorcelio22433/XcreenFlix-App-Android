@@ -1,5 +1,21 @@
 package com.xcreenflix.app.ui.home
 
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.animation.core.animate
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.Canvas
 import androidx.compose.ui.draw.blur
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -202,6 +218,10 @@ fun DetailRoute(
             onPlayClick = {
                 Toast.makeText(context, "Reprodutor em breve.", Toast.LENGTH_SHORT).show()
             },
+            onRefresh = {
+                // atualiza em silêncio, sem voltar à tela de carregamento
+                runCatching { repository.loadDetails(item) }.onSuccess { detail = it }
+            },
             onItemClick = onOpenDetail,
             onSeeAllRecommendations = {
                 onSeeAllRecommendations(
@@ -403,12 +423,67 @@ private fun DetailScreen(
     onRetrySeason: () -> Unit,
     onBack: () -> Unit,
     onPlayClick: () -> Unit,
+    onRefresh: suspend () -> Unit = {},
     onItemClick: (MediaItem) -> Unit = {},
     onSeeAllRecommendations: () -> Unit = {}
 ) {
     val item = detail.item
     val context = LocalContext.current
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val thresholdPx = with(density) { 84.dp.toPx() }
+    val maxPullPx = thresholdPx * 1.8f
+    var pullPx by remember { mutableFloatStateOf(0f) }
+    var refreshing by remember { mutableStateOf(false) }
+    var touching by remember { mutableStateOf(false) }
+
+    val pullConnection = remember(thresholdPx, maxPullPx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                // ao empurrar de volta para cima, primeiro some o "puxar"
+                if (pullPx > 0f && available.y < 0f && !refreshing) {
+                    val next = (pullPx + available.y).coerceAtLeast(0f)
+                    val used = next - pullPx
+                    pullPx = next
+                    return Offset(0f, used)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                // sobrou rolagem para baixo = a lista já está no topo (só com o dedo na tela)
+                if (touching && !refreshing && available.y > 0f) {
+                    pullPx = (pullPx + available.y * 0.5f).coerceAtMost(maxPullPx)
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (pullPx <= 0f || refreshing) return Velocity.Zero
+                if (pullPx >= thresholdPx) {
+                    refreshing = true
+                    scope.launch {
+                        val start = System.currentTimeMillis()
+                        runCatching { onRefresh() }
+                        val rest = 800L - (System.currentTimeMillis() - start)
+                        if (rest > 0) delay(rest)
+                        animate(pullPx, 0f, animationSpec = tween(300)) { v, _ -> pullPx = v }
+                        refreshing = false
+                    }
+                    animate(pullPx, thresholdPx * 0.8f, animationSpec = tween(200)) { v, _ -> pullPx = v }
+                } else {
+                    animate(pullPx, 0f, animationSpec = tween(250)) { v, _ -> pullPx = v }
+                }
+                return available
+            }
+        }
+    }
     var showSeasons by remember(item.id) { mutableStateOf(false) }
     var showEpisodes by remember(item.id) { mutableStateOf(false) }
     var isFavorite by remember(item.id) { mutableStateOf(false) }
@@ -457,6 +532,18 @@ private fun DetailScreen(
             .fillMaxSize()
             .background(Color.Black)
             .then(entrance())
+            .pointerInput(Unit) {
+                // só observa se há um dedo na tela (não consome nada)
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    touching = true
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                    } while (event.changes.any { it.pressed })
+                    touching = false
+                }
+            }
+            .nestedScroll(pullConnection)
     ) {
         LazyColumn(
             state = listState,
@@ -468,7 +555,8 @@ private fun DetailScreen(
                     item = item,
                     isFavorite = isFavorite,
                     onToggleFavorite = { isFavorite = !isFavorite },
-                    onBack = onBack
+                    onBack = onBack,
+                    zoom = { 1f + 0.25f * (pullPx / maxPullPx) }
                 )
             }
 
@@ -499,6 +587,13 @@ private fun DetailScreen(
 
         }
 
+        PullIndicator(
+            progress = { (pullPx / thresholdPx).coerceIn(0f, 1f) },
+            offsetPx = { pullPx * 0.35f },
+            refreshing = refreshing,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
+
         Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -528,6 +623,7 @@ private fun DetailScreen(
                 }
                 DetailPillButton(
                     text = "Ver episódios",
+                    showPlayIcon = false,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         showEpisodes = true
@@ -542,13 +638,16 @@ private fun DetailScreen(
                 )
             }
 
-            DetailCircleAction(
-                icon = Icons.Rounded.Download,
-                description = "Descarregar",
-                onClick = {
-                    Toast.makeText(context, "Download em breve.", Toast.LENGTH_SHORT).show()
-                }
-            )
+            // download só em filmes; séries baixam por episódio
+            if (detail.seasons.isEmpty() && detail.episodes.isEmpty()) {
+                DetailCircleAction(
+                    icon = Icons.Rounded.Download,
+                    description = "Descarregar",
+                    onClick = {
+                        Toast.makeText(context, "Download em breve.", Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
         }
 
         selectedPerson?.let { person ->
@@ -762,13 +861,29 @@ private fun DetailHeader(
     item: MediaItem,
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    zoom: () -> Float = { 1f }
 ) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(400.dp)
     ) {
+      // imagem + degradê juntos: o zoom fica preso à área do cabeçalho
+      Box(
+        modifier = Modifier
+            .matchParentSize()
+            .clipToBounds()
+      ) {
+       Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val z = zoom()
+                scaleX = z
+                scaleY = z
+            }
+       ) {
         val backdrop = item.backdropHighUrl
         if (!backdrop.isNullOrBlank()) {
             SubcomposeAsyncImage(
@@ -799,6 +914,8 @@ private fun DetailHeader(
                     )
                 )
         )
+       }
+      }
 
         Row(
             modifier = Modifier
@@ -1382,5 +1499,51 @@ private fun entrance(delayMillis: Int = 0): Modifier {
     return Modifier.graphicsLayer {
         alpha = progress.value
         translationY = (1f - progress.value) * 40.dp.toPx()
+    }
+}
+
+/** Círculo de vidro do "puxar para atualizar": enche ao puxar e gira ao atualizar. */
+@Composable
+private fun PullIndicator(
+    progress: () -> Float,
+    offsetPx: () -> Float,
+    refreshing: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .statusBarsPadding()
+            .padding(top = 18.dp)
+            .graphicsLayer {
+                val p = progress()
+                alpha = if (refreshing) 1f else p
+                translationY = offsetPx()
+                val sc = 0.6f + 0.4f * p
+                scaleX = sc
+                scaleY = sc
+            }
+            .size(46.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.20f))
+            .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        if (refreshing) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(24.dp),
+                color = Color.White,
+                strokeWidth = 2.5.dp
+            )
+        } else {
+            Canvas(modifier = Modifier.size(24.dp)) {
+                drawArc(
+                    color = Color.White,
+                    startAngle = -90f,
+                    sweepAngle = 330f * progress(),
+                    useCenter = false,
+                    style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
+        }
     }
 }
