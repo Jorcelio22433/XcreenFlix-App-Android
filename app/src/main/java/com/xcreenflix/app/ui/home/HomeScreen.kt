@@ -165,6 +165,7 @@ fun HomeRoute(
     var detailItem by remember { mutableStateOf<MediaItem?>(null) }
     var recommendationsSpec by remember { mutableStateOf<RecommendationsSpec?>(null) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
+    var showPedidos by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     var historyItems by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     val allSection = allSectionId?.let { id -> homeSectionSpecs.firstOrNull { it.id == id } }
@@ -214,6 +215,13 @@ fun HomeRoute(
             )
         }
 
+        showPedidos -> {
+            PedidosRoute(
+                onBack = { showPedidos = false },
+                onItemClick = { openDetail(it) }
+            )
+        }
+
         allSection != null -> {
             EpisodesAllRoute(
                 sectionId = allSection.id,
@@ -251,6 +259,7 @@ fun HomeRoute(
                     historyItems = HistoryStore.load(context)
                     showHistory = true
                 },
+                onPedidosClick = { showPedidos = true },
                 onSearchQueryChange = { searchQuery = it },
                 onSearchClose = {
                     searchOpen = false
@@ -279,6 +288,7 @@ fun HomeScreen(
     searchQuery: String = "",
     onSearchClick: () -> Unit = {},
     onHistoryClick: () -> Unit = {},
+    onPedidosClick: () -> Unit = {},
     onSearchQueryChange: (String) -> Unit = {},
     onSearchClose: () -> Unit = {},
     onSearchSubmit: (String) -> Unit = {},
@@ -503,14 +513,17 @@ fun HomeScreen(
             modifier = Modifier.align(Alignment.BottomCenter),
             selectedIndex = 0,
             onSelect = { index ->
-                if (index != 0) {
-                    val label = when (index) {
-                        1 -> "Jogos"
-                        2 -> "Downloads"
-                        3 -> "Pedidos"
-                        else -> "Conta"
+                when (index) {
+                    0 -> {}
+                    3 -> onPedidosClick()
+                    else -> {
+                        val label = when (index) {
+                            1 -> "Jogos"
+                            2 -> "Downloads"
+                            else -> "Conta"
+                        }
+                        showSoon("$label na próxima etapa.")
                     }
-                    showSoon("$label na próxima etapa.")
                 }
             }
         )

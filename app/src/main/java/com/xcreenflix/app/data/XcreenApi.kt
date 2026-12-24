@@ -3,7 +3,9 @@ package com.xcreenflix.app.data
 import com.google.gson.annotations.SerializedName
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
+import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.POST
 import retrofit2.http.Query
 import java.util.concurrent.TimeUnit
 
@@ -97,6 +99,62 @@ data class XcreenDetailsResponse(
     @SerializedName("episodes") val episodes: List<XcreenItemDto>? = null
 )
 
+
+data class PedidoHistoryDto(
+    @SerializedName("role") val role: String,
+    @SerializedName("content") val content: String
+)
+
+data class PedidoRequestDto(
+    @SerializedName("message") val message: String,
+    @SerializedName("history") val history: List<PedidoHistoryDto> = emptyList(),
+    @SerializedName("limit") val limit: Int = 6
+)
+
+data class PedidoItemDto(
+    @SerializedName("id") val id: String? = null,
+    @SerializedName("tmdb_id") val tmdbId: String? = null,
+    @SerializedName("media_type") val mediaType: String? = null,
+    @SerializedName("kind") val kind: String? = null,
+    @SerializedName("slug") val slug: String? = null,
+    @SerializedName("title") val title: String? = null,
+    @SerializedName("year") val year: Int? = null,
+    @SerializedName("rating") val rating: Double = 0.0,
+    @SerializedName("poster") val poster: String? = null,
+    @SerializedName("backdrop") val backdrop: String? = null,
+    @SerializedName("overview") val overview: String? = null,
+    @SerializedName("audios") val audios: List<String> = emptyList()
+) {
+    fun toMediaItem(): MediaItem? {
+        val displayTitle = title?.takeIf { it.isNotBlank() } ?: return null
+        val type = (kind ?: mediaType).orEmpty().lowercase()
+        val mediaKind = if (type == "movie" || type == "filme") MediaKind.MOVIE else MediaKind.SERIES
+        return MediaItem(
+            id = id?.toIntOrNull() ?: displayTitle.hashCode(),
+            title = displayTitle,
+            overview = overview.orEmpty(),
+            posterPath = poster?.takeIf { it.isNotBlank() },
+            backdropPath = backdrop?.takeIf { it.isNotBlank() } ?: poster?.takeIf { it.isNotBlank() },
+            kind = mediaKind,
+            rating = rating,
+            year = year?.toString(),
+            originalLanguage = null,
+            slug = slug?.takeIf { it.isNotBlank() },
+            audios = audios,
+            tmdbId = tmdbId?.takeIf { it.isNotBlank() } ?: id?.takeIf { it.isNotBlank() }
+        )
+    }
+}
+
+data class PedidoResponseDto(
+    @SerializedName("reply") val reply: String? = null,
+    @SerializedName("intent") val intent: String? = null,
+    @SerializedName("items") val items: List<PedidoItemDto> = emptyList(),
+    @SerializedName("total") val total: Int = 0,
+    @SerializedName("error") val error: String? = null,
+    @SerializedName("detail") val detail: String? = null
+)
+
 data class XcreenContentDto(
     @SerializedName("kind") val kind: String? = null,
     @SerializedName("slug") val slug: String? = null,
@@ -184,15 +242,19 @@ interface XcreenApi {
         @Query("kind") kind: String? = null,
         @Query("season") season: Int? = null,
         @Query("light") light: Int? = null,
-        @Query("noaudios") noaudios: Int? = null
+        @Query("noaudios") noaudios: Int? = null,
+        @Query("tmdb") tmdb: String? = null
     ): XcreenDetailsResponse
+
+    @POST("api/requests")
+    suspend fun pedir(@Body request: PedidoRequestDto): PedidoResponseDto
 }
 
 internal object XcreenClient {
     val api: XcreenApi by lazy {
         val client = okhttp3.OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(25, TimeUnit.SECONDS)
+            .readTimeout(65, TimeUnit.SECONDS)
             .writeTimeout(25, TimeUnit.SECONDS)
             .build()
 

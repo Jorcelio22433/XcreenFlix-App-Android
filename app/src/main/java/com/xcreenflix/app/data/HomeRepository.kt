@@ -134,6 +134,7 @@ class HomeRepository(
         val response = loadDetailsResponse(item, slug, season)
         val d = response.item ?: throw IllegalStateException("Detalhes indisponíveis.")
 
+        val tmdbId = d.tmdbId?.takeIf { it.isNotBlank() } ?: item.tmdbId
         val detailItem = MediaItem(
             id = item.id,
             title = d.title?.takeIf { it.isNotBlank() } ?: item.title,
@@ -147,7 +148,8 @@ class HomeRepository(
             slug = d.slug?.takeIf { it.isNotBlank() } ?: item.slug,
             seasonNumber = item.seasonNumber,
             episodeNumber = item.episodeNumber,
-            audios = d.audios.orEmpty().ifEmpty { item.audios }
+            audios = d.audios.orEmpty().ifEmpty { item.audios },
+            tmdbId = tmdbId
         )
 
         val episodes = response.episodes.orEmpty().mapNotNull { it.toMediaItem(item.kind) }
@@ -174,7 +176,6 @@ class HomeRepository(
                 }
         }
 
-        val tmdbId = d.tmdbId?.takeIf { it.isNotBlank() }
         val apiCast = d.castMembers.orEmpty().mapNotNull { member ->
             val name = member.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             CastMember(
@@ -288,13 +289,29 @@ class HomeRepository(
         season: Int?
     ): XcreenDetailsResponse {
         val kind = detailsKindQuery(item.kind)
+        var lastError: Exception? = null
+        val tmdbId = item.tmdbId?.takeIf { it.isNotBlank() }
+        if (tmdbId != null) {
+            try {
+                val response = xcreenApi.details(
+                    slug = slug,
+                    kind = if (item.kind == MediaKind.MOVIE) "movie" else kind,
+                    season = season,
+                    tmdb = tmdbId
+                )
+                if (response.item != null) return response
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
         val attempts = listOf(
             Triple(slug, kind, 1),
             Triple(slug, kind, null),
             Triple(slug, null, null),
             Triple(item.id.toString(), kind, null)
         ).distinct()
-        var lastError: Exception? = null
         for ((attemptSlug, attemptKind, attemptLight) in attempts) {
             try {
                 val response = xcreenApi.details(
@@ -319,9 +336,10 @@ class HomeRepository(
             ?: return emptyList()
         val response = xcreenApi.details(
             slug = slug,
-            kind = detailsKindQuery(item.kind),
+            kind = if (item.tmdbId != null && item.kind == MediaKind.MOVIE) "movie" else detailsKindQuery(item.kind),
             season = season,
-            noaudios = 1
+            noaudios = 1,
+            tmdb = item.tmdbId
         )
         return response.episodes.orEmpty()
             .mapNotNull { it.toMediaItem(item.kind) }

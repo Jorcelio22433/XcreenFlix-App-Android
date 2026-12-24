@@ -1,0 +1,1175 @@
+package com.xcreenflix.app.ui.home
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
+import com.xcreenflix.app.data.MediaItem
+import com.xcreenflix.app.data.PedidoHistoryDto
+import com.xcreenflix.app.data.PedidoMessage
+import com.xcreenflix.app.data.PedidoThread
+import com.xcreenflix.app.data.PedidosRepository
+import com.xcreenflix.app.data.PedidosStore
+import com.xcreenflix.app.ui.theme.XfGold
+import com.xcreenflix.app.ui.theme.XfGoldLight
+import com.xcreenflix.app.ui.theme.XfMuted
+import com.xcreenflix.app.ui.theme.XfOnGold
+import com.xcreenflix.app.ui.theme.XfRed
+import com.xcreenflix.app.ui.theme.XfSurface
+import com.xcreenflix.app.ui.theme.XfSurfaceElevated
+import com.xcreenflix.app.ui.theme.XfText
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import retrofit2.HttpException
+import java.io.IOException
+import java.util.UUID
+
+private val PedidosBg = Color(0xFF08080A)
+private val PedidosInputBg = Color(0xFF18181C)
+private val PedidosUserBubble = Color(0xFF28282F)
+private val PedidosSheetBg = Color(0xFF151518)
+
+@Composable
+fun PedidosRoute(
+    onBack: () -> Unit,
+    onItemClick: (MediaItem) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var threads by remember { mutableStateOf(PedidosStore.load(context)) }
+    var activeId by rememberSaveable { mutableStateOf(threads.firstOrNull()?.id) }
+    var input by rememberSaveable { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var showHistory by remember { mutableStateOf(false) }
+    var showClearConfirm by remember { mutableStateOf(false) }
+
+    val activeThread = threads.firstOrNull { it.id == activeId }
+    val messages = activeThread?.messages.orEmpty()
+    val listState = rememberLazyListState()
+
+    BackHandler(enabled = !showHistory && !showClearConfirm) { onBack() }
+
+    val extraCount = (if (sending) 1 else 0) + (if (error != null) 1 else 0)
+    LaunchedEffect(activeId, messages.size, sending, error) {
+        if (messages.isNotEmpty() || extraCount > 0) {
+            val target = messages.size + extraCount - 1
+            if (target >= 0) listState.animateScrollToItem(target)
+        }
+    }
+
+    fun persist() {
+        PedidosStore.save(context, threads)
+    }
+
+    fun launchRequest(threadId: String, userText: String, history: List<PedidoMessage>) {
+        if (sending) return
+        error = null
+        sending = true
+        scope.launch {
+            try {
+                val response = PedidosRepository.ask(
+                    message = userText,
+                    history = history.takeLast(8).map { PedidoHistoryDto(it.role, it.content) },
+                    limit = 6
+                )
+                val reply = response.reply?.trim().orEmpty().ifBlank {
+                    "Não consegui gerar uma resposta agora. Tenta novamente."
+                }
+                val items = response.items.mapNotNull { it.toMediaItem() }
+                val assistant = PedidoMessage(
+                    role = "assistant",
+                    content = reply,
+                    items = items
+                )
+                val current = threads.firstOrNull { it.id == threadId } ?: return@launch
+                val updated = current.copy(
+                    messages = current.messages + assistant,
+                    updatedAt = assistant.createdAt
+                )
+                threads = listOf(updated) + threads.filterNot { it.id == threadId }
+                persist()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (activeId == threadId) error = friendlyPedidoError(e)
+            } finally {
+                sending = false
+            }
+        }
+    }
+
+    fun submit(rawText: String) {
+        val text = rawText.trim()
+        if (text.isEmpty() || sending) return
+        error = null
+        val now = System.currentTimeMillis()
+        val existing = threads.firstOrNull { it.id == activeId }
+        val threadId = existing?.id ?: UUID.randomUUID().toString()
+        val base = existing ?: PedidoThread(
+            id = threadId,
+            title = PedidosStore.titleFrom(text),
+            createdAt = now,
+            updatedAt = now
+        )
+        val history = base.messages
+        val userMessage = PedidoMessage(role = "user", content = text, createdAt = now)
+        val updated = base.copy(
+            title = if (base.messages.isEmpty()) PedidosStore.titleFrom(text) else base.title,
+            updatedAt = now,
+            messages = base.messages + userMessage
+        )
+        threads = listOf(updated) + threads.filterNot { it.id == threadId }
+        activeId = threadId
+        input = ""
+        persist()
+        launchRequest(threadId, text, history)
+    }
+
+    fun retryLast() {
+        val thread = activeThread ?: return
+        val index = thread.messages.indexOfLast { it.role == "user" }
+        if (index < 0 || sending) return
+        launchRequest(thread.id, thread.messages[index].content, thread.messages.take(index))
+    }
+
+    fun deleteThread(id: String) {
+        if (sending) return
+        threads = threads.filterNot { it.id == id }
+        if (activeId == id) activeId = threads.firstOrNull()?.id
+        error = null
+        persist()
+    }
+
+    fun newChat() {
+        if (sending) return
+        activeId = null
+        error = null
+        input = ""
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(PedidosBg)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(260.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            XfGold.copy(alpha = 0.10f),
+                            XfGold.copy(alpha = 0.025f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .imePadding()
+        ) {
+            PedidosTopBar(
+                canStartNew = !sending,
+                onBack = onBack,
+                onHistory = { showHistory = true },
+                onNewChat = { newChat() }
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                if (messages.isEmpty() && !sending && error == null) {
+                    EmptyPedidos(
+                        modifier = Modifier.fillMaxSize(),
+                        onSuggestion = { suggestion -> submit(suggestion) }
+                    )
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp)
+                    ) {
+                        items(messages, key = { it.id }) { message ->
+                            if (message.role == "user") {
+                                UserBubble(message)
+                            } else {
+                                AssistantBubble(message = message, onItemClick = onItemClick)
+                            }
+                        }
+                        if (sending) {
+                            item(key = "typing") { TypingBubble() }
+                        }
+                        if (error != null) {
+                            item(key = "error") {
+                                PedidoErrorBubble(
+                                    message = error.orEmpty(),
+                                    canRetry = messages.lastOrNull()?.role == "user",
+                                    onRetry = { retryLast() },
+                                    onDismiss = { error = null }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            PedidosInputBar(
+                value = input,
+                onValueChange = { if (it.length <= 700) input = it },
+                sending = sending,
+                onSend = { submit(input) }
+            )
+        }
+    }
+
+    if (showHistory) {
+        HistorySheet(
+            threads = threads,
+            activeId = activeId,
+            onDismiss = { showHistory = false },
+            onSelect = { id ->
+                activeId = id
+                error = null
+                showHistory = false
+            },
+            onDelete = { id -> deleteThread(id) },
+            onClearAll = {
+                showHistory = false
+                showClearConfirm = true
+            }
+        )
+    }
+
+    if (showClearConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirm = false },
+            containerColor = Color(0xFF1A1A1E),
+            title = {
+                Text(
+                    text = "Limpar todas as conversas?",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, fontSize = 19.sp),
+                    color = XfText
+                )
+            },
+            text = {
+                Text(
+                    text = "O histórico de pedidos será apagado deste dispositivo e não pode ser recuperado.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = XfMuted
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        threads = emptyList()
+                        activeId = null
+                        error = null
+                        input = ""
+                        PedidosStore.clear(context)
+                        showClearConfirm = false
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = XfRed)
+                ) {
+                    Text("Limpar", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showClearConfirm = false },
+                    colors = ButtonDefaults.textButtonColors(contentColor = XfMuted)
+                ) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun PedidosTopBar(
+    canStartNew: Boolean,
+    onBack: () -> Unit,
+    onHistory: () -> Unit,
+    onNewChat: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        PedidosIconButton(
+            icon = Icons.AutoMirrored.Rounded.ArrowBack,
+            description = "Voltar",
+            onClick = onBack
+        )
+        Spacer(Modifier.width(4.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Pedidos",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp
+                ),
+                color = XfText
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(XfGold)
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = "Assistente de filmes e séries",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    color = XfMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        PedidosIconButton(
+            icon = Icons.Rounded.History,
+            description = "Histórico de conversas",
+            onClick = onHistory
+        )
+        Spacer(Modifier.width(2.dp))
+        PedidosIconButton(
+            icon = Icons.Rounded.Add,
+            description = "Novo pedido",
+            onClick = { if (canStartNew) onNewChat() },
+            highlighted = canStartNew
+        )
+    }
+}
+
+@Composable
+private fun PedidosIconButton(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    highlighted: Boolean = false
+) {
+    val shape = CircleShape
+    Box(
+        modifier = Modifier
+            .size(42.dp)
+            .clip(shape)
+            .background(if (highlighted) Color.White.copy(alpha = 0.05f) else Color.Transparent)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = XfText,
+            modifier = Modifier.size(23.dp)
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EmptyPedidos(
+    modifier: Modifier = Modifier,
+    onSuggestion: (String) -> Unit
+) {
+    val suggestions = listOf(
+        "Recomenda-me bons filmes",
+        "Quero uma série de comédia",
+        "Filmes de ação para hoje",
+        "Fala-me sobre Interestelar"
+    )
+    Column(
+        modifier = modifier.padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(72.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            XfGold.copy(alpha = 0.26f),
+                            XfGold.copy(alpha = 0.08f)
+                        )
+                    )
+                )
+                .border(1.dp, XfGold.copy(alpha = 0.30f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                tint = XfGold,
+                modifier = Modifier.size(32.dp)
+            )
+        }
+        Spacer(Modifier.height(20.dp))
+        Text(
+            text = "Em que posso ajudar?",
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontWeight = FontWeight.Bold,
+                fontSize = 24.sp,
+                lineHeight = 29.sp
+            ),
+            color = XfText,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "Pede recomendações, tira dúvidas sobre filmes e séries ou descreve o que te apetece ver.",
+            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 19.sp),
+            color = XfMuted,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 310.dp)
+        )
+        Spacer(Modifier.height(24.dp))
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            suggestions.forEach { suggestion ->
+                val shape = RoundedCornerShape(15.dp)
+                Box(
+                    modifier = Modifier
+                        .clip(shape)
+                        .background(Color(0xFF141417))
+                        .border(1.dp, Color.White.copy(alpha = 0.09f), shape)
+                        .clickable { onSuggestion(suggestion) }
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = suggestion,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.5.sp
+                        ),
+                        color = XfText.copy(alpha = 0.88f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UserBubble(message: PedidoMessage) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End
+    ) {
+        Box(
+            modifier = Modifier
+                .widthIn(max = 300.dp)
+                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp))
+                .background(PedidosUserBubble)
+                .padding(horizontal = 15.dp, vertical = 11.dp)
+        ) {
+            Text(
+                text = message.content,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 14.5.sp,
+                    lineHeight = 21.sp
+                ),
+                color = XfText
+            )
+        }
+    }
+}
+
+@Composable
+private fun AssistantBubble(
+    message: PedidoMessage,
+    onItemClick: (MediaItem) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top
+    ) {
+        AssistantAvatar()
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = message.content,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 14.5.sp,
+                    lineHeight = 22.sp
+                ),
+                color = XfText
+            )
+            if (message.items.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(11.dp),
+                    contentPadding = PaddingValues(end = 8.dp)
+                ) {
+                    items(
+                        items = message.items,
+                        key = { "${it.id}-${it.tmdbId ?: it.title}" }
+                    ) { item ->
+                        PedidoMediaCard(item = item, onClick = { onItemClick(item) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AssistantAvatar() {
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(CircleShape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(XfGoldLight, XfGold)
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.AutoAwesome,
+            contentDescription = null,
+            tint = XfOnGold,
+            modifier = Modifier.size(16.dp)
+        )
+    }
+}
+
+@Composable
+private fun TypingBubble() {
+    val transition = rememberInfiniteTransition(label = "pedidos-typing")
+    val alpha1 by transition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(650, delayMillis = 0), RepeatMode.Reverse),
+        label = "dot-1"
+    )
+    val alpha2 by transition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(650, delayMillis = 160), RepeatMode.Reverse),
+        label = "dot-2"
+    )
+    val alpha3 by transition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(650, delayMillis = 320), RepeatMode.Reverse),
+        label = "dot-3"
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top
+    ) {
+        AssistantAvatar()
+        Spacer(Modifier.width(10.dp))
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF151519))
+                .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf(alpha1, alpha2, alpha3).forEach { alphaValue ->
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(XfGold.copy(alpha = alphaValue))
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PedidoMediaCard(
+    item: MediaItem,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier = Modifier
+            .width(126.dp)
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.66f)
+                .clip(shape)
+                .background(XfSurface)
+                .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+        ) {
+            SubcomposeAsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(item.posterUrl)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = item.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                loading = {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(XfSurface)
+                    )
+                },
+                error = {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(XfSurface),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Movie,
+                            contentDescription = null,
+                            tint = XfMuted,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                }
+            )
+            if (item.rating > 0.0) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = null,
+                        tint = XfGold,
+                        modifier = Modifier.size(10.dp)
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Text(
+                        text = item.ratingLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                        color = Color.White
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = item.title,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.5.sp,
+                lineHeight = 16.sp
+            ),
+            color = XfText,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = listOfNotNull(item.year?.takeIf { it.isNotBlank() }, item.kind.label).joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp),
+            color = XfMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun PedidoErrorBubble(
+    message: String,
+    canRetry: Boolean,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top
+    ) {
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(XfRed.copy(alpha = 0.15f))
+                .border(1.dp, XfRed.copy(alpha = 0.30f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = null,
+                tint = XfRed,
+                modifier = Modifier.size(15.dp)
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF171315))
+                .border(1.dp, XfRed.copy(alpha = 0.20f), RoundedCornerShape(16.dp))
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 19.sp),
+                color = XfText.copy(alpha = 0.9f)
+            )
+            Row(
+                modifier = Modifier.padding(top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (canRetry) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(9.dp))
+                            .clickable(onClick = onRetry)
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            tint = XfGold,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = "Tentar novamente",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = XfGold
+                        )
+                    }
+                    Spacer(Modifier.width(14.dp))
+                }
+                Text(
+                    text = "Dispensar",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = XfMuted,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(9.dp))
+                        .clickable(onClick = onDismiss)
+                        .padding(vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PedidosInputBar(
+    value: String,
+    onValueChange: (String) -> Unit,
+    sending: Boolean,
+    onSend: () -> Unit
+) {
+    val enabled = value.isNotBlank() && !sending
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color.Transparent, PedidosBg.copy(alpha = 0.92f), PedidosBg)
+                )
+            )
+            .navigationBarsPadding()
+            .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 8.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(26.dp))
+                .background(PedidosInputBg)
+                .border(
+                    width = 1.dp,
+                    color = if (enabled || sending) XfGold.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.10f),
+                    shape = RoundedCornerShape(26.dp)
+                )
+                .padding(start = 16.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 14.5.sp,
+                    lineHeight = 20.sp,
+                    color = XfText
+                ),
+                cursorBrush = SolidColor(XfGold),
+                maxLines = 4,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { onSend() }),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(top = 8.dp, bottom = 9.dp, end = 8.dp),
+                decorationBox = { innerTextField ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (value.isEmpty()) {
+                            Text(
+                                text = "Escreve o teu pedido...",
+                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.5.sp),
+                                color = XfMuted.copy(alpha = 0.8f)
+                            )
+                        }
+                        innerTextField()
+                    }
+                }
+            )
+            Box(
+                modifier = Modifier
+                    .padding(bottom = 1.dp)
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (enabled) {
+                            Brush.linearGradient(colors = listOf(XfGoldLight, XfGold))
+                        } else {
+                            Brush.linearGradient(colors = listOf(XfSurfaceElevated, XfSurfaceElevated))
+                        }
+                    )
+                    .clickable(enabled = enabled, onClick = onSend),
+                contentAlignment = Alignment.Center
+            ) {
+                if (sending) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(17.dp),
+                        color = XfGold,
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Send,
+                        contentDescription = "Enviar pedido",
+                        tint = if (enabled) XfOnGold else XfMuted.copy(alpha = 0.7f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(7.dp))
+        Text(
+            text = "Só filmes e séries · Histórico guardado neste dispositivo",
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp),
+            color = XfMuted.copy(alpha = 0.7f),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HistorySheet(
+    threads: List<PedidoThread>,
+    activeId: String?,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onClearAll: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = PedidosSheetBg,
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 10.dp, bottom = 4.dp)
+                    .size(width = 38.dp, height = 4.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.22f))
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.History,
+                    contentDescription = null,
+                    tint = XfGold,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Conversas",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 19.sp
+                    ),
+                    color = XfText,
+                    modifier = Modifier.weight(1f)
+                )
+                if (threads.isNotEmpty()) {
+                    Text(
+                        text = "Limpar tudo",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = XfMuted,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onClearAll)
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    )
+                }
+            }
+            if (threads.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 28.dp, vertical = 34.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF222227)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ChatBubbleOutline,
+                            contentDescription = null,
+                            tint = XfMuted,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = "Ainda não há conversas",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = XfText
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Os teus pedidos aparecem aqui e ficam guardados apenas neste dispositivo.",
+                        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+                        color = XfMuted,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 430.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    items(threads, key = { it.id }) { thread ->
+                        ConversationRow(
+                            thread = thread,
+                            active = thread.id == activeId,
+                            onClick = { onSelect(thread.id) },
+                            onDelete = { onDelete(thread.id) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConversationRow(
+    thread: PedidoThread,
+    active: Boolean,
+    onClick: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (active) Color(0xFF222227) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(XfGold.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ChatBubbleOutline,
+                contentDescription = null,
+                tint = XfGold,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = thread.title,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp
+                ),
+                color = XfText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(2.dp))
+            val last = thread.messages.lastOrNull()
+            val preview = when {
+                last == null -> "Sem mensagens"
+                last.role == "user" -> "Tu: ${last.content}"
+                else -> last.content
+            }
+            Text(
+                text = preview,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                color = XfMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onDelete),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.DeleteOutline,
+                contentDescription = "Apagar conversa",
+                tint = XfMuted,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+private fun friendlyPedidoError(error: Exception): String = when (error) {
+    is HttpException -> when (error.code()) {
+        400 -> "O pedido está vazio ou inválido."
+        429 -> "Demasiados pedidos. Aguarda alguns segundos e tenta novamente."
+        502, 503, 504 -> "O assistente está ocupado neste momento. Tenta novamente."
+        else -> "O assistente não conseguiu responder agora (${error.code()})."
+    }
+    is IOException -> "Sem ligação à internet. Verifica a ligação e tenta novamente."
+    else -> error.message?.takeIf { it.isNotBlank() } ?: "Não foi possível enviar o pedido. Tenta novamente."
+}

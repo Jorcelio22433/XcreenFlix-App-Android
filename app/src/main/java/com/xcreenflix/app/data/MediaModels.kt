@@ -32,7 +32,8 @@ data class MediaItem(
     val slug: String? = null,
     val seasonNumber: Int? = null,
     val episodeNumber: Int? = null,
-    val audios: List<String> = emptyList()
+    val audios: List<String> = emptyList(),
+    val tmdbId: String? = null
 ) {
     val posterUrl: String?
         get() = imageUrl(posterPath, "w500")
