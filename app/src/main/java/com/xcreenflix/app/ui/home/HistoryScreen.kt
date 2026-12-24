@@ -190,7 +190,7 @@ private fun EmptyHistory(modifier: Modifier = Modifier) {
     ) {
         Box(
             modifier = Modifier
-                .size(168.dp)
+                .size(124.dp)
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
@@ -208,7 +208,7 @@ private fun EmptyHistory(modifier: Modifier = Modifier) {
                     .graphicsLayer { rotationZ = rotation }
             ) {
                 val center = Offset(size.width / 2f, size.height / 2f)
-                val stroke = 2.dp.toPx()
+                val stroke = 1.5.dp.toPx()
                 val outerRadius = size.minDimension / 2f - stroke * 2f
                 drawCircle(
                     color = XfGold.copy(alpha = 0.22f),
@@ -223,20 +223,20 @@ private fun EmptyHistory(modifier: Modifier = Modifier) {
                     style = Stroke(
                         width = stroke,
                         pathEffect = PathEffect.dashPathEffect(
-                            intervals = floatArrayOf(7.dp.toPx(), 7.dp.toPx()),
+                            intervals = floatArrayOf(5.dp.toPx(), 5.dp.toPx()),
                             phase = 0f
                         )
                     )
                 )
                 drawCircle(
                     color = XfGold,
-                    radius = 3.5.dp.toPx(),
+                    radius = 2.5.dp.toPx(),
                     center = Offset(center.x + outerRadius, center.y)
                 )
             }
             Box(
                 modifier = Modifier
-                    .size(112.dp)
+                    .size(82.dp)
                     .clip(CircleShape)
                     .background(XfSurface)
                     .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape),
@@ -246,24 +246,24 @@ private fun EmptyHistory(modifier: Modifier = Modifier) {
                     imageVector = Icons.Rounded.History,
                     contentDescription = null,
                     tint = XfGold,
-                    modifier = Modifier.size(52.dp)
+                    modifier = Modifier.size(36.dp)
                 )
             }
         }
-        Spacer(Modifier.padding(top = 22.dp))
+        Spacer(Modifier.padding(top = 16.dp))
         Text(
             text = "Seu histórico está vazio",
             style = MaterialTheme.typography.titleLarge.copy(
                 fontWeight = FontWeight.Bold,
-                fontSize = 20.sp
+                fontSize = 18.sp
             ),
             color = XfText,
             textAlign = TextAlign.Center
         )
-        Spacer(Modifier.padding(top = 8.dp))
+        Spacer(Modifier.padding(top = 6.dp))
         Text(
             text = "Os títulos que você abrir neste aparelho aparecerão aqui para facilitar o acesso depois.",
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
             color = XfMuted,
             textAlign = TextAlign.Center
         )

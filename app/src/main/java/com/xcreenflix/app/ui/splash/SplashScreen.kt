@@ -1,5 +1,12 @@
 package com.xcreenflix.app.ui.splash
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.slideInVertically
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
@@ -66,9 +73,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.xcreenflix.app.R
-import com.xcreenflix.app.ui.theme.XfGold
 import com.xcreenflix.app.ui.theme.XfMuted
-import com.xcreenflix.app.ui.theme.XfOnGold
 import com.xcreenflix.app.ui.theme.XfRed
 import com.xcreenflix.app.ui.theme.XfSurface
 import com.xcreenflix.app.ui.theme.XfText
@@ -85,10 +90,8 @@ fun SplashScreen(
     onFinished: () -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var stage by remember { mutableStateOf(StartStage.Splash) }
-    var retrying by remember { mutableStateOf(false) }
-    var showSupportDialog by remember { mutableStateOf(false) }
+    var offlineStep by remember { mutableStateOf(0) } // 0 = Sem internet, 1 = ajuda
     var finished by remember { mutableStateOf(false) }
 
     fun finish() {
@@ -97,18 +100,11 @@ fun SplashScreen(
         onFinished()
     }
 
-    fun checkConnection(openDialogOnFailure: Boolean) {
-        if (retrying || finished) return
-        retrying = true
-        scope.launch {
-            delay(650)
-            val online = hasInternet(context)
-            retrying = false
-            if (online) {
-                finish()
-            } else if (openDialogOnFailure) {
-                showSupportDialog = true
-            }
+    fun retry() {
+        if (finished) return
+        when {
+            hasInternet(context) -> finish()
+            else -> offlineStep = if (offlineStep == 0) 1 else 0 // alterna entre os dois diálogos
         }
     }
 
@@ -126,40 +122,20 @@ fun SplashScreen(
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        AnimatedContent(
-            targetState = stage,
-            transitionSpec = {
-                fadeIn(tween(320)) togetherWith fadeOut(tween(220))
-            },
-            label = "start-stage"
-        ) { target ->
-            when (target) {
-                StartStage.Splash -> SplashLoading()
-                StartStage.Offline -> OfflineStartScreen(
-                    retrying = retrying,
-                    onRetry = { checkConnection(openDialogOnFailure = true) }
-                )
-            }
-        }
+        SplashLoading(showProgress = stage == StartStage.Splash)
     }
 
-    if (showSupportDialog) {
-        StartSupportDialog(
-            onDismiss = { showSupportDialog = false },
-            onRetry = {
-                showSupportDialog = false
-                checkConnection(openDialogOnFailure = false)
-            },
-            onTelegram = {
-                showSupportDialog = false
-                openTelegram(context)
-            }
+    if (stage == StartStage.Offline) {
+        OfflineDialog(
+            step = offlineStep,
+            onRetry = { retry() },
+            onTelegram = { openTelegram(context) }
         )
     }
 }
 
 @Composable
-private fun SplashLoading() {
+private fun SplashLoading(showProgress: Boolean = true) {
     val context = LocalContext.current
     val versionName = remember {
         runCatching {
@@ -181,399 +157,197 @@ private fun SplashLoading() {
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(horizontal = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Box(
-                modifier = Modifier.size(260.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(236.dp)
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    XfGold.copy(alpha = 0.16f * enter.value),
-                                    Color.Transparent
-                                )
-                            ),
-                            shape = CircleShape
-                        )
-                )
-                Image(
-                    painter = painterResource(R.drawable.app_logo),
-                    contentDescription = "XcreenFlix",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .size(144.dp)
-                        .graphicsLayer {
-                            alpha = enter.value
-                            val scale = 0.86f + 0.14f * enter.value
-                            scaleX = scale
-                            scaleY = scale
-                        }
-                        .clip(RoundedCornerShape(34.dp))
-                )
-            }
-            Spacer(Modifier.height(24.dp))
-            Text(
-                text = "XcreenFlix",
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 27.sp,
-                    letterSpacing = 0.4.sp
-                ),
-                color = XfText,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.graphicsLayer {
-                    alpha = enter.value
-                    translationY = (1f - enter.value) * 14.dp.toPx()
-                }
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "Filmes, séries, animes e novelas",
-                style = MaterialTheme.typography.bodyMedium,
-                color = XfMuted,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.graphicsLayer {
-                    alpha = enter.value * 0.9f
-                }
-            )
-        }
-
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 34.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(30.dp),
-                color = XfGold,
-                strokeWidth = 2.5.dp
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = "Versão $versionName",
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                color = XfMuted,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
-}
-
-@Composable
-private fun OfflineStartScreen(
-    retrying: Boolean,
-    onRetry: () -> Unit
-) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 22.dp),
-        contentAlignment = Alignment.Center
+            .background(Color.Black)
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Image(
+            painter = painterResource(R.drawable.app_logo),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(88.dp)
+                .graphicsLayer {
+                    alpha = enter.value
+                    val scale = 0.86f + 0.14f * enter.value
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .clip(CircleShape)
+        )
+
+        if (showProgress) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(Color(0xFF12151B))
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(28.dp))
-                    .padding(20.dp)
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 34.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(58.dp)
-                            .clip(CircleShape)
-                            .background(XfRed.copy(alpha = 0.16f))
-                            .border(1.dp, XfRed.copy(alpha = 0.45f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(R.drawable.app_logo),
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                        )
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "SEM LIGAÇÃO",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 10.5.sp,
-                                letterSpacing = 1.3.sp
-                            ),
-                            color = XfRed
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "Não foi possível abrir o catálogo",
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 21.sp,
-                                lineHeight = 25.sp
-                            ),
-                            color = XfText
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(18.dp))
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xFF0B0D11))
-                        .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(18.dp))
-                        .padding(16.dp)
-                ) {
-                    Text(
-                        text = "A ligação à internet ainda não está disponível.",
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            lineHeight = 21.sp
-                        ),
-                        color = XfText
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    OfflineBullet("Confirma se o Wi-Fi ou os dados móveis estão ativos.")
-                    Spacer(Modifier.height(8.dp))
-                    OfflineBullet("Aguarda alguns segundos e tenta novamente.")
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = "Quando a ligação voltar, o catálogo será carregado automaticamente.",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            lineHeight = 18.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = XfMuted
-                    )
-                }
-
-                Spacer(Modifier.height(18.dp))
-
-                Button(
-                    onClick = onRetry,
-                    enabled = !retrying,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = XfSurface,
-                        contentColor = XfText,
-                        disabledContainerColor = XfSurface,
-                        disabledContentColor = XfText
-                    ),
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp,
-                        Color.White.copy(alpha = 0.14f)
-                    )
-                ) {
-                    if (retrying) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            color = XfGold,
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = "A verificar ligação...",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp
-                        )
-                    } else {
-                        Text(
-                            text = "Tentar novamente",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.5.sp
-                        )
-                    }
-                }
+                CircularProgressIndicator(
+                    modifier = Modifier.size(30.dp),
+                    color = XfRed,
+                    strokeWidth = 2.5.dp
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "Versão $versionName",
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                    color = XfMuted,
+                    textAlign = TextAlign.Center
+                )
             }
-
-            Spacer(Modifier.height(18.dp))
-            Text(
-                text = "Aguardando ligação à internet",
-                style = MaterialTheme.typography.labelMedium,
-                color = XfMuted
-            )
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OfflineBullet(text: String) {
-    Row(modifier = Modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .padding(top = 7.dp)
-                .size(5.dp)
-                .clip(CircleShape)
-                .background(XfGold)
-        )
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontWeight = FontWeight.Medium,
-                lineHeight = 20.sp
-            ),
-            color = XfText.copy(alpha = 0.88f)
-        )
-    }
-}
-
-@Composable
-private fun StartSupportDialog(
-    onDismiss: () -> Unit,
+private fun OfflineDialog(
+    step: Int,
     onRetry: () -> Unit,
     onTelegram: () -> Unit
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ModalBottomSheet(
+        onDismissRequest = {},
+        sheetState = rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+            confirmValueChange = { false } // só some quando a internet volta
+        ),
+        containerColor = Color(0xFF1D1819),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        scrimColor = Color.Black.copy(alpha = 0.55f)
     ) {
-        Column(
+        // o conteúdo também surge com fade + subida suave
+        val enter = remember { Animatable(0f) }
+        LaunchedEffect(Unit) { enter.animateTo(1f, tween(450, delayMillis = 120)) }
+
+        AnimatedContent(
+            targetState = step,
+            transitionSpec = {
+                (fadeIn(tween(350)) + slideInVertically(tween(350)) { it / 4 }) togetherWith
+                    fadeOut(tween(180))
+            },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .background(Color(0xFF161A22))
-                .border(1.dp, XfGold.copy(alpha = 0.34f), RoundedCornerShape(26.dp))
-                .padding(22.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                .animateContentSize()
+                .graphicsLayer {
+                    alpha = enter.value
+                    translationY = (1f - enter.value) * 24.dp.toPx()
+                },
+            label = "offline-dialog"
+        ) { current ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 22.dp)
+                    .padding(top = 4.dp, bottom = 24.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(XfGold.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.WifiOff,
-                        contentDescription = null,
-                        tint = XfGold,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                if (current == 0) {
                     Text(
-                        text = "AJUDA RÁPIDA",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.2.sp,
-                            fontSize = 10.sp
+                        text = "Sem internet",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 22.sp
                         ),
-                        color = XfGold
+                        color = Color.White
                     )
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Não foi possível abrir o catálogo. Confirma o Wi-Fi ou os " +
+                            "dados móveis e tenta novamente.",
+                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+                        color = Color.White.copy(alpha = 0.72f)
+                    )
+                    Spacer(Modifier.height(22.dp))
+                    SupportPillButton(
+                        text = "Tentar novamente",
+                        icon = Icons.Rounded.Refresh,
+                        container = Color.Transparent,
+                        iconTint = Color.Black,
+                        borderColor = Color.White.copy(alpha = 0.35f),
+                        onClick = onRetry
+                    )
+                } else {
                     Text(
                         text = "A ligação continua em baixo?",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
-                            lineHeight = 22.sp
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 22.sp
                         ),
-                        color = XfText
+                        color = Color.White
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "O dispositivo ainda não consegue alcançar o serviço. " +
+                            "Tenta de novo ou fala com a nossa equipa no Telegram.",
+                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+                        color = Color.White.copy(alpha = 0.72f)
+                    )
+                    Spacer(Modifier.height(22.dp))
+                    SupportPillButton(
+                        text = "Telegram",
+                        icon = Icons.Rounded.Send,
+                        container = Color(0xFF229ED9),
+                        iconTint = Color(0xFF229ED9),
+                        onClick = onTelegram
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    SupportPillButton(
+                        text = "Tentar novamente",
+                        icon = Icons.Rounded.Refresh,
+                        container = Color.Transparent,
+                        iconTint = Color.Black,
+                        borderColor = Color.White.copy(alpha = 0.35f),
+                        onClick = onRetry
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Fechar",
-                        tint = XfMuted,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(16.dp))
-            Text(
-                text = "O dispositivo continua sem conseguir alcançar o serviço. " +
-                    "Podes tentar novamente agora ou entrar no Telegram para falar " +
-                    "com a nossa equipa e acompanhar o estado do catálogo.",
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    lineHeight = 21.sp
-                ),
-                color = XfText.copy(alpha = 0.86f)
-            )
-
-            Spacer(Modifier.height(20.dp))
-            Button(
-                onClick = onTelegram,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = XfGold,
-                    contentColor = XfOnGold
-                )
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Send,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "Entrar no Telegram",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(
-                onClick = onRetry,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-                shape = RoundedCornerShape(16.dp),
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    Color.White.copy(alpha = 0.18f)
-                ),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = XfText)
-            ) {
-                Text(
-                    text = "Tentar novamente",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.5.sp
-                )
             }
         }
+    }
+}
+
+@Composable
+private fun SupportPillButton(
+    text: String,
+    icon: ImageVector,
+    container: Color,
+    iconTint: Color,
+    onClick: () -> Unit,
+    borderColor: Color? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(CircleShape)
+            .background(container)
+            .then(if (borderColor != null) Modifier.border(1.dp, borderColor, CircleShape) else Modifier)
+            .clickable(onClick = onClick)
+            .padding(start = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(Color.White),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
+        }
+        Text(
+            text = text,
+            color = Color.White,
+            fontWeight = FontWeight.Medium,
+            fontSize = 16.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(46.dp))
     }
 }
 
@@ -586,15 +360,14 @@ private fun hasInternet(context: Context): Boolean {
         capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
 }
 
+private const val TELEGRAM_URL = "https://t.me/+n4pWgnSYpfI0NDhk"
+
 private fun openTelegram(context: Context) {
-    val launchIntent = context.packageManager
-        .getLaunchIntentForPackage("org.telegram.messenger")
-    val intent = launchIntent ?: Intent(
-        Intent.ACTION_VIEW,
-        Uri.parse("market://details?id=org.telegram.messenger")
-    )
+    // o link t.me abre direto no app do Telegram; sem o app, abre no navegador
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(TELEGRAM_URL))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching {
-        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.startActivity(intent)
     }.onFailure {
         Toast.makeText(
             context,
