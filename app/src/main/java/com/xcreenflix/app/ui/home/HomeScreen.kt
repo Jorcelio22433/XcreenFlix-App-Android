@@ -71,7 +71,6 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Download
@@ -516,15 +515,9 @@ fun HomeScreen(
             onSelect = { index ->
                 when (index) {
                     0 -> {}
-                    3 -> onPedidosClick()
-                    else -> {
-                        val label = when (index) {
-                            1 -> "Jogos"
-                            2 -> "Downloads"
-                            else -> "Conta"
-                        }
-                        showSoon("$label na próxima etapa.")
-                    }
+                    1 -> showSoon("Jogos na próxima etapa.")
+                    2 -> showSoon("Downloads na próxima etapa.")
+                    else -> showSoon("Conta na próxima etapa.")
                 }
             }
         )
@@ -1528,7 +1521,6 @@ private val NavItems = listOf(
     NavItem("Início", Icons.Rounded.Home),
     NavItem("Jogos", Icons.Rounded.SportsEsports),
     NavItem("Downloads", Icons.Rounded.Download),
-    NavItem("Pedidos", Icons.Rounded.ReceiptLong),
     NavItem("Conta", Icons.Rounded.Person)
 )
 

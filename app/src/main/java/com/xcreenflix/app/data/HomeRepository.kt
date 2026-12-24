@@ -36,6 +36,11 @@ data class PersonCredits(
     val items: List<MediaItem> = emptyList()
 )
 
+data class PedidoItemDetails(
+    val item: MediaItem,
+    val cast: List<CastMember> = emptyList()
+)
+
 class HomeRepository(
     private val api: TmdbApi = TmdbClient.api,
     private val xcreenApi: XcreenApi = XcreenClient.api,
@@ -226,6 +231,39 @@ class HomeRepository(
             directors = d.directors.orEmpty().filter { it.isNotBlank() },
             cast = cast
         )
+    }
+
+    suspend fun loadPedidoDetails(item: MediaItem): PedidoItemDetails {
+        val tmdbId = item.tmdbId?.takeIf { it.isNotBlank() } ?: item.id.takeIf { it > 0 }?.toString()
+        val response = xcreenApi.details(
+            slug = item.slug.orEmpty(),
+            kind = if (item.kind == MediaKind.MOVIE) "movie" else "series",
+            light = 1,
+            tmdb = tmdbId
+        )
+        val d = response.item ?: return PedidoItemDetails(item = item)
+        val detail = item.copy(
+            title = d.title?.takeIf { it.isNotBlank() } ?: item.title,
+            overview = d.overview?.takeIf { it.isNotBlank() } ?: item.overview,
+            posterPath = d.poster?.takeIf { it.isNotBlank() } ?: item.posterPath,
+            backdropPath = d.backdrop?.takeIf { it.isNotBlank() } ?: item.backdropPath,
+            rating = d.rating.takeIf { it > 0.0 } ?: item.rating,
+            year = d.year?.takeIf { it.isNotBlank() } ?: item.year,
+            slug = d.slug?.takeIf { it.isNotBlank() } ?: item.slug,
+            audios = d.audios.orEmpty().ifEmpty { item.audios },
+            tmdbId = d.tmdbId?.takeIf { it.isNotBlank() } ?: tmdbId
+        )
+        val cast = d.castMembers.orEmpty().mapNotNull { member ->
+            val name = member.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            CastMember(
+                id = member.id?.takeIf { it.isNotBlank() },
+                slug = member.slug?.takeIf { it.isNotBlank() },
+                name = name,
+                character = member.character?.takeIf { it.isNotBlank() },
+                profilePath = member.photo?.takeIf { it.isNotBlank() }
+            )
+        }.take(12)
+        return PedidoItemDetails(item = detail, cast = cast)
     }
 
     suspend fun loadRecommendations(

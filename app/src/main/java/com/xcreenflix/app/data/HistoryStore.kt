@@ -3,6 +3,8 @@ package com.xcreenflix.app.data
 import android.content.Context
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import java.text.Normalizer
+import java.util.Locale
 
 object HistoryStore {
     private const val PREFS = "xcreen_history"
@@ -18,23 +20,30 @@ object HistoryStore {
         return runCatching { gson.fromJson<List<MediaItem>>(raw, type) }
             .getOrNull()
             .orEmpty()
+            .distinctBy(::keyOf)
+    }
+
+    fun keyOf(item: MediaItem): String {
+        val title = Normalizer.normalize(item.title, Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+            .lowercase(Locale.ROOT)
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+            .trim()
+        val group = if (item.kind == MediaKind.MOVIE) "movie" else "series"
+        return "$title|${item.year.orEmpty().trim()}|$group"
     }
 
     fun add(context: Context, item: MediaItem) {
         val current = load(context).toMutableList()
-        val key = item.slug?.takeIf { it.isNotBlank() } ?: item.id
-        current.removeAll { existing ->
-            (existing.slug?.takeIf { it.isNotBlank() } ?: existing.id) == key
-        }
+        val key = keyOf(item)
+        current.removeAll { existing -> keyOf(existing) == key }
         current.add(0, item)
         save(context, current.take(LIMIT))
     }
 
     fun remove(context: Context, item: MediaItem) {
-        val key = item.slug?.takeIf { it.isNotBlank() } ?: item.id
-        val filtered = load(context).filterNot { existing ->
-            (existing.slug?.takeIf { it.isNotBlank() } ?: existing.id) == key
-        }
+        val key = keyOf(item)
+        val filtered = load(context).filterNot { existing -> keyOf(existing) == key }
         save(context, filtered)
     }
 

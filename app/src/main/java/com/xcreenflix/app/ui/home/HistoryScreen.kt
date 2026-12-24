@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xcreenflix.app.data.HistoryStore
 import com.xcreenflix.app.data.MediaItem
 import com.xcreenflix.app.ui.theme.XfGold
 import com.xcreenflix.app.ui.theme.XfMuted
@@ -111,7 +112,7 @@ fun HistoryScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                items(items, key = { item -> item.slug?.takeIf { it.isNotBlank() } ?: item.id }) { item ->
+                items(items, key = { item -> HistoryStore.keyOf(item) }) { item ->
                     Box(modifier = Modifier.fillMaxWidth()) {
                         ContentGridCard(item = item, onClick = { onItemClick(item) })
                         Box(

@@ -177,6 +177,20 @@ data class PedidoResponseDto(
     @SerializedName("detail") val detail: String? = null
 )
 
+data class PedidoProvidersDto(
+    @SerializedName("smartplay") val smartplay: Boolean = false,
+    @SerializedName("hyper") val hyper: Boolean = false
+)
+
+data class PedidoAvailabilityDto(
+    @SerializedName("available") val available: Boolean = false,
+    @SerializedName("providers") val providers: PedidoProvidersDto? = null,
+    @SerializedName("source_count") val sourceCount: Int = 0,
+    @SerializedName("tmdb_id") val tmdbId: String? = null,
+    @SerializedName("title") val title: String? = null,
+    @SerializedName("error") val error: String? = null
+)
+
 data class XcreenContentDto(
     @SerializedName("kind") val kind: String? = null,
     @SerializedName("slug") val slug: String? = null,
@@ -267,6 +281,16 @@ interface XcreenApi {
         @Query("noaudios") noaudios: Int? = null,
         @Query("tmdb") tmdb: String? = null
     ): XcreenDetailsResponse
+
+    @GET("api/availability")
+    suspend fun availability(
+        @Query("tmdb") tmdb: String? = null,
+        @Query("kind") kind: String? = null,
+        @Query("title") title: String? = null,
+        @Query("year") year: String? = null,
+        @Query("season") season: Int? = null,
+        @Query("episode") episode: Int? = null
+    ): PedidoAvailabilityDto
 
     @POST("api/requests")
     suspend fun pedir(@Body request: PedidoRequestDto): PedidoResponseDto
