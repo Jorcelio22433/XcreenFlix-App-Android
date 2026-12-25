@@ -82,6 +82,12 @@ data class HomeSectionSpec(
     val style: SectionStyle = SectionStyle.STANDARD
 )
 
+data class GenreCard(
+    val slug: String,
+    val name: String,
+    val backdropUrl: String?
+)
+
 val homeSectionSpecs = listOf(
     HomeSectionSpec(
         id = "ultimos-episodios",

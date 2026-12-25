@@ -77,6 +77,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
@@ -791,6 +792,7 @@ private fun DetailScreen(
             seriesTitle = item.title,
             seasonTitle = seasonTitle,
             episodes = seasonEpisodes,
+            seriesAudios = detail.item.audios,
             loading = seasonLoading,
             error = seasonError,
             listState = episodesListState,
@@ -1378,6 +1380,7 @@ private fun EpisodesFullScreen(
     seriesTitle: String,
     seasonTitle: String?,
     episodes: List<MediaItem>,
+    seriesAudios: List<String>,
     loading: Boolean,
     error: Boolean,
     listState: LazyListState,
@@ -1503,6 +1506,7 @@ private fun EpisodesFullScreen(
                         EpisodeListCard(
                             item = episode,
                             index = index,
+                            audios = episode.audios.ifEmpty { seriesAudios },
                             onClick = { onPlay(episode) }
                         )
                     }
@@ -1516,10 +1520,11 @@ private fun EpisodesFullScreen(
 private fun EpisodeListCard(
     item: MediaItem,
     index: Int,
+    audios: List<String>,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(6.dp)
     var expanded by rememberSaveable(item.id, item.episodeCode) { mutableStateOf(false) }
     val enter = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
@@ -1556,7 +1561,7 @@ private fun EpisodeListCard(
                 modifier = Modifier
                     .width(112.dp)
                     .height(72.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(RoundedCornerShape(3.dp))
                     .background(Color(0xFF28282C))
                     .clickable(onClick = onClick),
                 contentAlignment = Alignment.Center
@@ -1608,7 +1613,7 @@ private fun EpisodeListCard(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = 10.dp)
             ) {
                 Text(
                     text = primary,
@@ -1618,20 +1623,20 @@ private fun EpisodeListCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (item.audios.isNotEmpty()) {
+                if (audios.isNotEmpty()) {
                     AudioPills(
-                        audios = item.audios,
+                        audios = audios,
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.06f))
                         .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
@@ -1644,12 +1649,30 @@ private fun EpisodeListCard(
                         imageVector = Icons.Rounded.Download,
                         contentDescription = "Baixar",
                         tint = Color.White,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
+                        .clickable {
+                            Toast.makeText(context, "Espelhar em breve.", Toast.LENGTH_SHORT).show()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Cast,
+                        contentDescription = "Espelhar",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.06f))
                         .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
@@ -1661,7 +1684,7 @@ private fun EpisodeListCard(
                         else Icons.Rounded.KeyboardArrowDown,
                         contentDescription = if (expanded) "Fechar sinopse" else "Abrir sinopse",
                         tint = Color.White,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -1669,15 +1692,19 @@ private fun EpisodeListCard(
         if (expanded) {
             SynopsisCard(
                 text = item.overview.ifBlank { "Sinopse não disponível." },
-                modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
+                modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
+                shape = RoundedCornerShape(4.dp)
             )
         }
     }
 }
 
 @Composable
-private fun SynopsisCard(text: String, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(14.dp)
+private fun SynopsisCard(
+    text: String,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(14.dp)
+) {
     var full by rememberSaveable(text) { mutableStateOf(false) }
     var cut by remember(text) { mutableStateOf(false) }
 

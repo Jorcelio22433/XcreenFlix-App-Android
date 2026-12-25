@@ -46,9 +46,10 @@ import com.xcreenflix.app.data.MediaKind
 import kotlinx.coroutines.CancellationException
 
 data class RecommendationsSpec(
-    val kind: MediaKind,
+    val kind: MediaKind? = null,
     val genreSlug: String? = null,
-    val genreName: String? = null
+    val genreName: String? = null,
+    val title: String? = null
 )
 
 data class RecommendationsUiState(
@@ -86,7 +87,12 @@ fun RecommendationsAllRoute(
         }
         state = state.copy(page = page, loading = true, error = false)
         try {
-            val result = repository.loadRecommendations(spec.kind, spec.genreSlug, page)
+            val kind = spec.kind
+            val result = if (kind != null) {
+                repository.loadRecommendations(kind, spec.genreSlug, page)
+            } else {
+                repository.loadGenrePage(spec.genreSlug.orEmpty(), page)
+            }
             cache[page] = result
             state = RecommendationsUiState(
                 items = result.items,
@@ -104,6 +110,7 @@ fun RecommendationsAllRoute(
 
     RecommendationsAllScreen(
         state = state,
+        title = spec.title ?: "Recomendados",
         subtitle = spec.genreName ?: "Todos os tipos",
         onBack = onBack,
         onPrev = { if (page > 1 && !state.loading) page -= 1 },
@@ -119,6 +126,7 @@ fun RecommendationsAllRoute(
 @Composable
 private fun RecommendationsAllScreen(
     state: RecommendationsUiState,
+    title: String,
     subtitle: String,
     onBack: () -> Unit,
     onPrev: () -> Unit,
@@ -160,7 +168,7 @@ private fun RecommendationsAllScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Recomendados",
+                        text = title,
                         style = MaterialTheme.typography.headlineSmall.copy(
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 21.sp

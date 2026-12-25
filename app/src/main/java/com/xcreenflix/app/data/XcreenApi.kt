@@ -44,6 +44,17 @@ data class XcreenGenreDto(
     @SerializedName("name") val name: String? = null
 )
 
+data class XcreenGenreCardDto(
+    @SerializedName("href") val href: String? = null,
+    @SerializedName("backdrop") val backdrop: String? = null
+)
+
+data class XcreenGenresResponse(
+    @SerializedName("type") val type: String? = null,
+    @SerializedName("genres") val genres: List<XcreenGenreDto>? = null,
+    @SerializedName("cards") val cards: List<XcreenGenreCardDto>? = null
+)
+
 data class XcreenSeasonDto(
     @SerializedName("number") val number: Int = 1,
     @SerializedName("name") val name: String? = null,
@@ -309,6 +320,9 @@ interface XcreenApi {
         @Query("genre") genre: String? = null,
         @Query("page") page: Int = 1
     ): XcreenListResponse
+
+    @GET("api/genres")
+    suspend fun genres(): XcreenGenresResponse
 
     @GET("api/search")
     suspend fun search(

@@ -1,5 +1,6 @@
 package com.xcreenflix.app.data
 
+import android.net.Uri
 import com.xcreenflix.app.BuildConfig
 import kotlinx.coroutines.CancellationException
 import okhttp3.OkHttpClient
@@ -41,6 +42,11 @@ data class PedidoItemDetails(
     val cast: List<CastMember> = emptyList()
 )
 
+private object GenreCatalogCache {
+    @Volatile
+    var items: List<GenreCard>? = null
+}
+
 class HomeRepository(
     private val api: TmdbApi = TmdbClient.api,
     private val xcreenApi: XcreenApi = XcreenClient.api,
@@ -71,6 +77,37 @@ class HomeRepository(
             !it.backdropPath.isNullOrBlank() && it.backdropPath != it.posterPath
         }
         return withBackdrop.take(6)
+    }
+
+    suspend fun loadGenres(force: Boolean = false): List<GenreCard> {
+        if (!force) {
+            GenreCatalogCache.items?.takeIf { it.isNotEmpty() }?.let { return it }
+        }
+        val response = xcreenApi.genres()
+        val backdrops = response.cards.orEmpty().mapNotNull { card ->
+            val slug = card.href
+                ?.let { href -> runCatching { Uri.parse(href).getQueryParameter("genre") }.getOrNull() }
+                ?.takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            val backdrop = card.backdrop?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            slug to backdrop
+        }.toMap()
+        val items = response.genres.orEmpty()
+            .mapNotNull { genre ->
+                val slug = genre.slug?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val name = genre.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                GenreCard(
+                    slug = slug,
+                    name = name,
+                    backdropUrl = backdrops[slug]
+                )
+            }
+            .distinctBy { it.slug }
+            .take(14)
+        if (items.isNotEmpty()) {
+            GenreCatalogCache.items = items
+        }
+        return items
     }
 
     suspend fun loadSection(spec: HomeSectionSpec): List<MediaItem> {
@@ -107,6 +144,21 @@ class HomeRepository(
             .mapNotNull { it.toMediaItem(fallbackKind) }
             .filter { !it.episodeStillPath.isNullOrBlank() || !it.posterPath.isNullOrBlank() }
             .distinctBy { it.id }
+        val totalPages = response.totalPages.takeIf { it > 0 }
+            ?: ((response.total + 17) / 18).coerceAtLeast(1)
+        return EpisodesPage(
+            items = items,
+            page = page.coerceAtLeast(1),
+            totalPages = totalPages
+        )
+    }
+
+    suspend fun loadGenrePage(genreSlug: String, page: Int): EpisodesPage {
+        val response = xcreenApi.listFiltered(genre = genreSlug, page = page)
+        val items = response.items
+            .mapNotNull { it.toMediaItem(MediaKind.MOVIE) }
+            .filter { !it.posterPath.isNullOrBlank() }
+            .distinctBy { it.slug ?: it.id }
         val totalPages = response.totalPages.takeIf { it > 0 }
             ?: ((response.total + 17) / 18).coerceAtLeast(1)
         return EpisodesPage(
@@ -402,7 +454,6 @@ class HomeRepository(
             slug = slug,
             kind = if (item.tmdbId != null && item.kind == MediaKind.MOVIE) "movie" else detailsKindQuery(item.kind),
             season = season,
-            noaudios = 1,
             tmdb = item.tmdbId
         )
         return response.episodes.orEmpty()

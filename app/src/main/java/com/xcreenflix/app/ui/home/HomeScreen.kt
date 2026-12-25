@@ -66,6 +66,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
@@ -76,7 +77,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SmartDisplay
-import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -166,6 +166,7 @@ fun HomeRoute(
     var detailItem by remember { mutableStateOf<MediaItem?>(null) }
     var recommendationsSpec by remember { mutableStateOf<RecommendationsSpec?>(null) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
+    var showGenres by rememberSaveable { mutableStateOf(false) }
     var showPedidos by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     var historyItems by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
@@ -233,6 +234,61 @@ fun HomeRoute(
             )
         }
 
+        showGenres -> {
+            Box(Modifier.fillMaxSize()) {
+                GenresRoute(
+                    searchActive = searchOpen,
+                    searchQuery = searchQuery,
+                    onSearchClick = {
+                        searchOpen = true
+                        searchQuery = ""
+                    },
+                    onSearchQueryChange = { searchQuery = it },
+                    onSearchClose = {
+                        searchOpen = false
+                        searchQuery = ""
+                    },
+                    onSearchSubmit = { query ->
+                        val trimmed = query.trim()
+                        if (trimmed.isNotEmpty()) {
+                            searchQuery = trimmed
+                            searchResultsQuery = trimmed
+                        }
+                    },
+                    onHomeClick = {
+                        showGenres = false
+                        searchOpen = false
+                        searchQuery = ""
+                    },
+                    onGenreClick = { genre ->
+                        recommendationsSpec = RecommendationsSpec(
+                            genreSlug = genre.slug,
+                            title = genre.name
+                        )
+                    },
+                    onPedidosClick = { showPedidos = true }
+                )
+                if (showPedidos) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        awaitPointerEvent()
+                                    }
+                                }
+                            }
+                    ) {
+                        PedidosRoute(
+                            onBack = { showPedidos = false },
+                            onItemClick = { openDetail(it) }
+                        )
+                    }
+                }
+            }
+        }
+
         else -> {
             BackHandler(enabled = searchOpen) {
                 searchOpen = false
@@ -253,6 +309,11 @@ fun HomeRoute(
                     onHistoryClick = {
                         historyItems = HistoryStore.load(context)
                         showHistory = true
+                    },
+                    onGenresClick = {
+                        showGenres = true
+                        searchOpen = false
+                        searchQuery = ""
                     },
                     onPedidosClick = { showPedidos = true },
                     onSearchQueryChange = { searchQuery = it },
@@ -302,6 +363,7 @@ fun HomeScreen(
     searchQuery: String = "",
     onSearchClick: () -> Unit = {},
     onHistoryClick: () -> Unit = {},
+    onGenresClick: () -> Unit = {},
     onPedidosClick: () -> Unit = {},
     onSearchQueryChange: (String) -> Unit = {},
     onSearchClose: () -> Unit = {},
@@ -529,7 +591,7 @@ fun HomeScreen(
             onSelect = { index ->
                 when (index) {
                     0 -> {}
-                    1 -> showSoon("Jogos na próxima etapa.")
+                    1 -> onGenresClick()
                     2 -> showSoon("Downloads na próxima etapa.")
                     else -> showSoon("Conta na próxima etapa.")
                 }
@@ -1210,7 +1272,7 @@ private fun HeroDots(
 
 /** Barra de cima transparente: definições à esquerda, pesquisa à direita. Sem título. */
 @Composable
-private fun HomeSearchBar(
+internal fun HomeSearchBar(
     query: String,
     onQueryChange: (String) -> Unit,
     onBack: () -> Unit,
@@ -1303,7 +1365,7 @@ fun HomeTopBar(
 }
 
 @Composable
-private fun TopBarIcon(
+internal fun TopBarIcon(
     icon: ImageVector,
     description: String,
     onClick: () -> Unit
@@ -1540,7 +1602,7 @@ private data class NavItem(val label: String, val icon: ImageVector)
 
 private val NavItems = listOf(
     NavItem("Início", Icons.Rounded.Home),
-    NavItem("Jogos", Icons.Rounded.SportsEsports),
+    NavItem("Gêneros", Icons.Rounded.Category),
     NavItem("Downloads", Icons.Rounded.Download),
     NavItem("Conta", Icons.Rounded.Person)
 )
