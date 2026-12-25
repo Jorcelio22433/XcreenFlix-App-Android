@@ -7,7 +7,10 @@ import android.widget.MediaController
 import android.widget.Toast
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,7 +40,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Send
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,21 +59,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.xcreenflix.app.R
 import com.xcreenflix.app.data.HomeRepository
 import com.xcreenflix.app.data.MediaItem
 import com.xcreenflix.app.data.PlaySource
 import com.xcreenflix.app.ui.components.openTelegramSupport
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 data class PlaybackRequest(
     val item: MediaItem,
@@ -214,27 +222,8 @@ private fun VideoLinkStatusSheet(
                 .padding(top = 4.dp, bottom = 24.dp)
         ) {
             if (loading) {
-                Text(
-                    text = "A preparar o vídeo",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 22.sp
-                    ),
-                    color = Color.White
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "A procurar o link de reprodução de \"$title\". Aguarda um momento.",
-                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
-                    color = Color.White.copy(alpha = 0.72f)
-                )
-                Spacer(Modifier.height(22.dp))
-                CircularProgressIndicator(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .align(Alignment.CenterHorizontally),
-                    color = Color.White,
-                    strokeWidth = 2.5.dp
+                MorphingLoader(
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
                 )
             } else {
                 Text(
@@ -399,6 +388,7 @@ private fun ServerChoiceSheet(
                     key = { index, source -> "server-$index-${source.url}" }
                 ) { index, source ->
                     ServerOptionRow(
+                        index = index,
                         label = source.server?.takeIf { it.isNotBlank() } ?: "Servidor ${index + 1}",
                         badge = serverBadge(source),
                         onClick = { onSelect(source) }
@@ -425,17 +415,29 @@ private fun ServerChoiceSheet(
 
 @Composable
 private fun ServerOptionRow(
+    index: Int,
     label: String,
     badge: String?,
     onClick: () -> Unit
 ) {
+    val (motion, animatedClick) = rememberCardMotion(index, onClick)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(62.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFF333338))
-            .clickable(onClick = onClick)
+            .height(48.dp)
+            .then(motion)
+            .clip(RoundedCornerShape(28.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.14f),
+                        Color.White.copy(alpha = 0.04f),
+                        Color.White.copy(alpha = 0.10f)
+                    )
+                )
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(28.dp))
+            .clickable(onClick = animatedClick)
             .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -516,44 +518,31 @@ private fun PlayerChoiceSheet(
             Spacer(Modifier.height(18.dp))
             PlayerOptionRow(
                 label = "Player Interno 1",
+                index = 0,
                 icon = {
-                    Box(
+                    Image(
+                        painter = painterResource(R.drawable.app_icon),
+                        contentDescription = "Player Interno",
                         modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF1B1B1F)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFFFC107)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = null,
-                                tint = Color.Black,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                    )
                 },
                 onClick = onInternal
             )
             Spacer(Modifier.height(10.dp))
             PlayerOptionRow(
                 label = "VLC",
+                index = 1,
                 icon = {
                     Box(
                         modifier = Modifier
-                            .size(42.dp)
+                            .size(34.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(Color.White),
                         contentAlignment = Alignment.Center
                     ) {
-                        Canvas(Modifier.size(26.dp)) {
+                        Canvas(Modifier.size(20.dp)) {
                             val cone = Path().apply {
                                 moveTo(size.width * 0.50f, size.height * 0.08f)
                                 lineTo(size.width * 0.88f, size.height * 0.78f)
@@ -589,16 +578,28 @@ private fun PlayerChoiceSheet(
 @Composable
 private fun PlayerOptionRow(
     label: String,
+    index: Int,
     icon: @Composable () -> Unit,
     onClick: () -> Unit
 ) {
+    val (motion, animatedClick) = rememberCardMotion(index, onClick)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF27272B))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
+            .then(motion)
+            .clip(RoundedCornerShape(28.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.14f),
+                        Color.White.copy(alpha = 0.04f),
+                        Color.White.copy(alpha = 0.10f)
+                    )
+                )
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(28.dp))
+            .clickable(onClick = animatedClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         icon()
@@ -617,6 +618,36 @@ private fun PlayerOptionRow(
             modifier = Modifier.size(24.dp)
         )
     }
+}
+
+// entrada em cascata e "afundar" ao tocar
+@Composable
+private fun rememberCardMotion(index: Int, onClick: () -> Unit): Pair<Modifier, () -> Unit> {
+    val scope = rememberCoroutineScope()
+    val entrance = remember { Animatable(0f) }
+    val press = remember { Animatable(1f) }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        entrance.animateTo(1f, tween(320, delayMillis = 80 + index.coerceAtMost(5) * 70))
+    }
+    val modifier = Modifier.graphicsLayer {
+        alpha = entrance.value
+        translationY = (1f - entrance.value) * 24.dp.toPx()
+        scaleX = press.value
+        scaleY = press.value
+    }
+    val click: () -> Unit = {
+        if (!busy) {
+            busy = true
+            scope.launch {
+                press.animateTo(0.94f, tween(80))
+                press.animateTo(1f, tween(120))
+                busy = false
+                onClick()
+            }
+        }
+    }
+    return modifier to click
 }
 
 @Composable

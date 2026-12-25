@@ -126,6 +126,10 @@ fun DetailRoute(
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     val repository = remember { HomeRepository() }
+    // temporada escolhida por série, mantida depois de fechar o app
+    val seasonPrefs = remember(context) {
+        context.getSharedPreferences("temporadas", android.content.Context.MODE_PRIVATE)
+    }
     var retryToken by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf(false) }
@@ -153,8 +157,12 @@ fun DetailRoute(
         try {
             val loaded = repository.loadDetails(item)
             detail = loaded
-            selectedSeason = loaded.defaultSeason ?: loaded.seasons.firstOrNull()?.number
-            seasonEpisodes = loaded.episodes
+            val initial = loaded.defaultSeason ?: loaded.seasons.firstOrNull()?.number
+            val saved = seasonPrefs.getInt(item.id.toString(), -1)
+            val chosen = loaded.seasons.firstOrNull { it.number == saved }?.number ?: initial
+            selectedSeason = chosen
+            // os episódios recebidos são da temporada padrão; a guardada carrega ao abrir a lista
+            seasonEpisodes = if (chosen == initial) loaded.episodes else emptyList()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -209,7 +217,11 @@ fun DetailRoute(
                     seasonEpisodes = seasonEpisodes,
                     seasonLoading = seasonLoading,
                     seasonError = seasonError,
-                    onSelectSeason = { selectedSeason = it },
+                    playbackActive = playbackRequest != null,
+                    onSelectSeason = { number ->
+                        selectedSeason = number
+                        seasonPrefs.edit().putInt(item.id.toString(), number).apply()
+                    },
                     onRequestEpisodes = {
                         requestedSeason = selectedSeason
                         seasonRetryToken += 1
@@ -434,6 +446,7 @@ private fun DetailScreen(
     selectedSeason: Int?,
     seasonEpisodes: List<MediaItem>,
     seasonLoading: Boolean,
+    playbackActive: Boolean,
     seasonError: Boolean,
     onSelectSeason: (Int) -> Unit,
     onRequestEpisodes: () -> Unit,
@@ -503,6 +516,8 @@ private fun DetailScreen(
     }
     var showSeasons by remember(item.id) { mutableStateOf(false) }
     var showEpisodes by remember(item.id) { mutableStateOf(false) }
+    // guardado fora do diálogo para a lista voltar na mesma posição
+    val episodesListState = androidx.compose.runtime.key(selectedSeason) { rememberLazyListState() }
     var isFavorite by remember(item.id) { mutableStateOf(false) }
     val repository = remember { HomeRepository() }
     var selectedPerson by remember(item.id) { mutableStateOf<CastMember?>(null) }
@@ -713,7 +728,8 @@ private fun DetailScreen(
         }
     }
 
-    if (showEpisodes) {
+    // esconde a lista enquanto o player está aberto; volta a aparecer ao fechar
+    if (showEpisodes && !playbackActive) {
         ModalBottomSheet(
             onDismissRequest = { showEpisodes = false },
             containerColor = Color.Black
@@ -761,17 +777,17 @@ private fun DetailScreen(
                         )
                     }
                 } else {
-                    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                    LazyColumn(
+                        state = episodesListState,
+                        contentPadding = PaddingValues(bottom = 24.dp)
+                    ) {
                         itemsIndexed(
                             items = seasonEpisodes,
                             key = { index, episode -> "ep-${episode.id}-$index" }
                         ) { _, episode ->
                             EpisodeListCard(
                                 item = episode,
-                                onClick = {
-                                    showEpisodes = false
-                                    onPlayClick(episode)
-                                }
+                                onClick = { onPlayClick(episode) }
                             )
                         }
                     }
