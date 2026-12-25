@@ -32,7 +32,15 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.RepeatMode
 import kotlinx.coroutines.delay
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ExperimentalMaterial3Api
 import android.widget.Toast
@@ -233,11 +241,20 @@ fun DetailRoute(
                         }
                     },
                     onRequestEpisodes = {
-                        requestedSeason = selectedSeason
+                        val target = selectedSeason
+                        requestedSeason = target
+                        if (target != null &&
+                            (seasonEpisodes.isEmpty() || seasonEpisodes.firstOrNull()?.seasonNumber != target)
+                        ) {
+                            seasonLoading = true
+                            seasonError = false
+                        }
                         seasonRetryToken += 1
                     },
                     onRetrySeason = {
                         requestedSeason = selectedSeason
+                        seasonLoading = true
+                        seasonError = false
                         seasonRetryToken += 1
                     },
                     onBack = onBack,
@@ -539,6 +556,9 @@ private fun DetailScreen(
     LaunchedEffect(selectedSeason) {
         episodesListState.scrollToItem(0)
     }
+    BackHandler(enabled = showEpisodes && !playbackActive) {
+        showEpisodes = false
+    }
     var isFavorite by remember(item.id) { mutableStateOf(false) }
     val repository = remember { HomeRepository() }
     var selectedPerson by remember(item.id) { mutableStateOf<CastMember?>(null) }
@@ -753,72 +773,31 @@ private fun DetailScreen(
         }
     }
 
-    // esconde a lista enquanto o player está aberto; volta a aparecer ao fechar
-    if (showEpisodes && !playbackActive) {
-        ModalBottomSheet(
-            onDismissRequest = { showEpisodes = false },
-            containerColor = Color.Black
-        ) {
-            SheetShimmer(
-                rows = seasonEpisodes.size,
-                rowHeight = 90.dp,
-                loading = seasonLoading
-            ) {
-                if (seasonError) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "Não foi possível carregar os episódios desta temporada.",
-                            color = Color.White,
-                            fontSize = 14.sp
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        Button(
-                            onClick = onRetrySeason,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = XfRed,
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(50)
-                        ) {
-                            Text("Tentar novamente")
-                        }
-                    }
-                } else if (seasonEpisodes.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 36.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Sem episódios nesta temporada.",
-                            color = Color.White.copy(alpha = 0.72f),
-                            fontSize = 14.sp
-                        )
-                    }
-                } else {
-                    LazyColumn(
-                        state = episodesListState,
-                        contentPadding = PaddingValues(bottom = 24.dp)
-                    ) {
-                        itemsIndexed(
-                            items = seasonEpisodes,
-                            key = { index, episode -> "ep-${episode.id}-$index" }
-                        ) { _, episode ->
-                            EpisodeListCard(
-                                item = episode,
-                                onClick = { onPlayClick(episode) }
-                            )
-                        }
-                    }
-                }
-            }
-        }
+    // tela cheia de episódios com entrada deslizante
+    AnimatedVisibility(
+        visible = showEpisodes,
+        enter = slideInHorizontally(
+            initialOffsetX = { it },
+            animationSpec = tween(340, easing = FastOutSlowInEasing)
+        ) + fadeIn(tween(220)),
+        exit = slideOutHorizontally(
+            targetOffsetX = { it },
+            animationSpec = tween(280, easing = FastOutSlowInEasing)
+        ) + fadeOut(tween(180))
+    ) {
+        val seasonTitle = detail.seasons.firstOrNull { it.number == selectedSeason }?.name
+            ?: selectedSeason?.let { "Temporada $it" }
+        EpisodesFullScreen(
+            seriesTitle = item.title,
+            seasonTitle = seasonTitle,
+            episodes = seasonEpisodes,
+            loading = seasonLoading,
+            error = seasonError,
+            listState = episodesListState,
+            onBack = { showEpisodes = false },
+            onRetry = onRetrySeason,
+            onPlay = { episode -> onPlayClick(episode) }
+        )
     }
 }
 
@@ -1395,30 +1374,191 @@ private fun CastPlaceholder() {
 }
 
 @Composable
+private fun EpisodesFullScreen(
+    seriesTitle: String,
+    seasonTitle: String?,
+    episodes: List<MediaItem>,
+    loading: Boolean,
+    error: Boolean,
+    listState: LazyListState,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+    onPlay: (MediaItem) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .navigationBarsPadding()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Voltar",
+                    tint = Color.White
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = seriesTitle,
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!seasonTitle.isNullOrBlank()) {
+                    Text(
+                        text = seasonTitle,
+                        color = Color.White.copy(alpha = 0.66f),
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        when {
+            loading && episodes.isEmpty() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    MorphingLoader()
+                }
+            }
+
+            error && episodes.isEmpty() -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = "Não foi possível carregar os episódios desta temporada.",
+                        color = Color.White,
+                        fontSize = 14.sp
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Button(
+                        onClick = onRetry,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = XfRed,
+                            contentColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text("Tentar novamente")
+                    }
+                }
+            }
+
+            episodes.isEmpty() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Sem episódios nesta temporada.",
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 14.sp
+                    )
+                }
+            }
+
+            else -> {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentPadding = PaddingValues(
+                        start = 10.dp,
+                        end = 10.dp,
+                        top = 2.dp,
+                        bottom = 24.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    itemsIndexed(
+                        items = episodes,
+                        key = { index, episode -> "ep-${episode.id}-$index" }
+                    ) { index, episode ->
+                        EpisodeListCard(
+                            item = episode,
+                            index = index,
+                            onClick = { onPlay(episode) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun EpisodeListCard(
     item: MediaItem,
+    index: Int,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val shape = RoundedCornerShape(14.dp)
-    var expanded by rememberSaveable(item.id) { mutableStateOf(false) }
+    val shape = RoundedCornerShape(16.dp)
+    var expanded by rememberSaveable(item.id, item.episodeCode) { mutableStateOf(false) }
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        enter.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = 300,
+                delayMillis = 50 + index.coerceAtMost(8) * 40,
+                easing = FastOutSlowInEasing
+            )
+        )
+    }
+    val primary = item.episodeLabel ?: item.episodeCode?.let { "EP $it" } ?: "Episódio"
+    val secondary = episodeDateLabel(item) ?: item.title
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .graphicsLayer {
+                alpha = enter.value
+                translationY = (1f - enter.value) * 18.dp.toPx()
+            }
             .clip(shape)
-            .background(Color(0xFF232326))
-            .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
+            .background(Color(0xFF1C1C1F))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
             .animateContentSize()
-            .padding(8.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Box(
                 modifier = Modifier
-                    .width(104.dp)
-                    .aspectRatio(16f / 10f)
-                    .clip(RoundedCornerShape(8.dp))
+                    .width(112.dp)
+                    .height(72.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(Color(0xFF28282C))
                     .clickable(onClick = onClick),
                 contentAlignment = Alignment.Center
             ) {
@@ -1429,49 +1569,98 @@ private fun EpisodeListCard(
                             .data(still)
                             .crossfade(true)
                             .build(),
-                        contentDescription = item.title,
+                        contentDescription = primary,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
-                        loading = { BlackShimmer(modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(0.dp)) },
-                        error = { BlackShimmer(modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(0.dp)) }
+                        loading = {
+                            BlackShimmer(
+                                modifier = Modifier.fillMaxSize(),
+                                shape = RoundedCornerShape(0.dp)
+                            )
+                        },
+                        error = {
+                            BlackShimmer(
+                                modifier = Modifier.fillMaxSize(),
+                                shape = RoundedCornerShape(0.dp)
+                            )
+                        }
                     )
                 } else {
-                    BlackShimmer(modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(0.dp))
+                    BlackShimmer(
+                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(0.dp)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.58f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = "Assistir",
+                        tint = Color.White,
+                        modifier = Modifier.size(21.dp)
+                    )
                 }
             }
-            Column(modifier = Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 12.dp)
+            ) {
                 Text(
-                    text = item.episodeLabel ?: item.episodeCode?.let { "EP $it" } ?: "Episódio",
+                    text = primary,
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = item.title,
-                    color = XfMuted,
-                    fontSize = 11.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                if (secondary.isNotBlank()) {
+                    Text(
+                        text = secondary,
+                        color = XfMuted,
+                        fontSize = 11.5.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
+                    .clickable { expanded = !expanded },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp
+                    else Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = if (expanded) "Fechar sinopse" else "Abrir sinopse",
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
                 )
             }
-            EpisodeIconButton(Icons.Rounded.PlayArrow, "Assistir", onClick)
-            EpisodeIconButton(Icons.Rounded.Download, "Baixar") {
-                Toast.makeText(context, "Download em breve.", Toast.LENGTH_SHORT).show()
-            }
-            EpisodeIconButton(
-                if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                if (expanded) "Fechar sinopse" else "Abrir sinopse"
-            ) { expanded = !expanded }
         }
         if (expanded) {
             SynopsisCard(
                 text = item.overview.ifBlank { "Sinopse não disponível." },
-                modifier = Modifier.padding(top = 10.dp)
+                modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
             )
         }
     }
+}
+
+private fun episodeDateLabel(item: MediaItem): String? {
+    val raw = item.availableAt?.takeIf { it.length >= 10 }?.take(10) ?: return null
+    val parts = raw.split("-")
+    return if (parts.size == 3) "${parts[2]}/${parts[1]}/${parts[0]}" else raw
 }
 
 @Composable
@@ -1509,21 +1698,6 @@ private fun SynopsisCard(text: String, modifier: Modifier = Modifier) {
                     .padding(top = 6.dp)
             )
         }
-    }
-}
-
-@Composable
-private fun EpisodeIconButton(icon: ImageVector, description: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .padding(start = 4.dp)
-            .size(36.dp)
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.10f))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(20.dp))
     }
 }
 

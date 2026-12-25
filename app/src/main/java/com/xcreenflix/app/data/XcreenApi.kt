@@ -35,6 +35,7 @@ data class XcreenItemDto(
     @SerializedName("episode_number") val episodeNumber: Int? = null,
     @SerializedName("still") val still: String? = null,
     @SerializedName("audios") val audios: List<String> = emptyList(),
+    @SerializedName("available_at") val availableAt: String? = null,
     @SerializedName("content") val content: XcreenContentDto? = null
 )
 
@@ -290,7 +291,8 @@ fun XcreenItemDto.toMediaItem(fallbackKind: MediaKind): MediaItem? {
         slug = episode?.slug?.takeIf { it.isNotBlank() } ?: slug?.takeIf { it.isNotBlank() },
         seasonNumber = seasonNumber,
         episodeNumber = episodeNumber,
-        audios = audios
+        audios = audios,
+        availableAt = if (episode != null) this.availableAt else null
     )
 }
 

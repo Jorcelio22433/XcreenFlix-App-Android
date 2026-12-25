@@ -9,7 +9,6 @@ import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,11 +56,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -444,26 +440,35 @@ private fun ServerOptionRow(
         Text(
             text = label,
             color = Color.White,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         if (!badge.isNullOrBlank()) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xFF2EB85C))
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = badge,
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
-                )
+            val shape = RoundedCornerShape(50)
+            val color = when (badge.uppercase()) {
+                "DUB" -> Color(0xFF7BD36B)
+                "LEG" -> Color(0xFF4FD1C5)
+                else -> Color.White.copy(alpha = 0.84f)
             }
+            Text(
+                text = badge,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 9.sp,
+                    lineHeight = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.3.sp
+                ),
+                color = color,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(shape)
+                    .background(color.copy(alpha = 0.12f))
+                    .border(1.dp, color.copy(alpha = 0.62f), shape)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
         }
     }
 }
@@ -537,25 +542,16 @@ private fun PlayerChoiceSheet(
                 icon = {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color.White),
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(Color(0xFF0B0B0D)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Canvas(Modifier.size(20.dp)) {
-                            val cone = Path().apply {
-                                moveTo(size.width * 0.50f, size.height * 0.08f)
-                                lineTo(size.width * 0.88f, size.height * 0.78f)
-                                lineTo(size.width * 0.12f, size.height * 0.78f)
-                                close()
-                            }
-                            drawPath(cone, Color(0xFFFF7A00))
-                            drawRect(
-                                color = Color(0xFFFF7A00),
-                                topLeft = Offset(size.width * 0.30f, size.height * 0.80f),
-                                size = Size(size.width * 0.40f, size.height * 0.12f)
-                            )
-                        }
+                        Image(
+                            painter = painterResource(R.drawable.vlc_icon),
+                            contentDescription = "VLC",
+                            modifier = Modifier.fillMaxSize()
+                        )
                     }
                 },
                 onClick = onVlc
