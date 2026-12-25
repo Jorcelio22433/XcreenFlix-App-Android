@@ -16,6 +16,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.Crossfade
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
@@ -147,6 +148,7 @@ fun PedidosRoute(
     var activeId by rememberSaveable { mutableStateOf(threads.firstOrNull()?.id) }
     var input by rememberSaveable { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
+    var loadingMoreId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var showHistory by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
@@ -221,7 +223,8 @@ fun PedidosRoute(
                     role = "assistant",
                     content = reply,
                     items = items,
-                    people = people
+                    people = people,
+                    hasMore = response.hasMore
                 )
                 val current = threads.firstOrNull { it.id == threadId } ?: return@launch
                 val updated = current.copy(
@@ -236,6 +239,60 @@ fun PedidosRoute(
                 if (activeId == threadId) error = friendlyPedidoError(e)
             } finally {
                 sending = false
+            }
+        }
+    }
+
+    fun loadMore(messageId: String) {
+        if (sending || loadingMoreId != null) return
+        val thread = activeThread ?: return
+        val messageIndex = thread.messages.indexOfFirst { it.id == messageId }
+        if (messageIndex <= 0) return
+        val message = thread.messages.getOrNull(messageIndex) ?: return
+        if (message.items.isEmpty() || !message.hasMore) return
+        val userIndex = (messageIndex - 1 downTo 0).firstOrNull { thread.messages[it].role == "user" } ?: return
+        val userText = thread.messages[userIndex].content
+        if (userText.isBlank()) return
+        val history = thread.messages.take(userIndex)
+        val threadId = thread.id
+        loadingMoreId = messageId
+        error = null
+        scope.launch {
+            try {
+                val response = PedidosRepository.ask(
+                    message = userText,
+                    history = history.takeLast(8).map { PedidoHistoryDto(it.role, historyLine(it)) },
+                    limit = 6,
+                    offset = message.items.size,
+                    skipReply = true
+                )
+                val incoming = response.items.mapNotNull { it.toMediaItem() }
+                val currentThread = threads.firstOrNull { it.id == threadId } ?: return@launch
+                val currentMessage = currentThread.messages.firstOrNull { it.id == messageId } ?: return@launch
+                val existing = currentMessage.items.map { "${it.id}-${it.tmdbId ?: it.title}" }.toSet()
+                val added = incoming.filter { "${it.id}-${it.tmdbId ?: it.title}" !in existing }
+                val merged = currentMessage.items + added
+                val updatedMessages = currentThread.messages.map { entry ->
+                    if (entry.id == messageId) {
+                        entry.copy(items = merged, hasMore = response.hasMore && added.isNotEmpty())
+                    } else {
+                        entry
+                    }
+                }
+                threads = threads.map { item ->
+                    if (item.id == threadId) {
+                        item.copy(messages = updatedMessages, updatedAt = System.currentTimeMillis())
+                    } else {
+                        item
+                    }
+                }
+                persist()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (activeId == threadId) error = friendlyPedidoError(e)
+            } finally {
+                loadingMoreId = null
             }
         }
     }
@@ -339,7 +396,9 @@ fun PedidosRoute(
                                     AssistantBubble(
                                         message = message,
                                         onItemClick = { selectedMedia = it },
-                                        onPersonClick = { selectedPerson = it }
+                                        onPersonClick = { selectedPerson = it },
+                                        onLoadMore = { loadMore(it.id) },
+                                        loadingMore = loadingMoreId == message.id
                                     )
                                 }
                             }
@@ -409,6 +468,10 @@ fun PedidosRoute(
                 onOpenDetails = { item ->
                     selectedMedia = null
                     onItemClick(item)
+                },
+                onCastClick = { person ->
+                    selectedMedia = null
+                    selectedPerson = person
                 }
             )
         }
@@ -727,7 +790,9 @@ private class TailBubbleShape(
 private fun AssistantBubble(
     message: PedidoMessage,
     onItemClick: (MediaItem) -> Unit,
-    onPersonClick: (CastMember) -> Unit
+    onPersonClick: (CastMember) -> Unit,
+    onLoadMore: (PedidoMessage) -> Unit,
+    loadingMore: Boolean
 ) {
     val people = message.people.orEmpty()
     Row(
@@ -771,6 +836,27 @@ private fun AssistantBubble(
             }
             if (message.items.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
+                if (message.hasMore || loadingMore) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (loadingMore) "A carregar..." else "Ver mais",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp
+                            ),
+                            color = if (loadingMore) XfMuted else PedidosAccent,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable(enabled = !loadingMore) { onLoadMore(message) }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(11.dp),
@@ -780,7 +866,7 @@ private fun AssistantBubble(
                         items = message.items,
                         key = { "${it.id}-${it.tmdbId ?: it.title}" }
                     ) { item ->
-                        PedidoMediaCard(item = item, onClick = { onItemClick(item) })
+                        PosterCard(item = item, onClick = { onItemClick(item) })
                     }
                 }
             }
@@ -976,110 +1062,13 @@ private fun TypingBubble() {
     }
 }
 
-@Composable
-private fun PedidoMediaCard(
-    item: MediaItem,
-    onClick: () -> Unit
-) {
-    val shape = RoundedCornerShape(12.dp)
-    Column(
-        modifier = Modifier
-            .bounceClick(onClick = onClick)
-            .width(126.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(0.66f)
-                .clip(shape)
-                .background(XfSurface)
-                .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
-        ) {
-            SubcomposeAsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(item.posterUrl)
-                    .crossfade(true)
-                    .build(),
-                contentDescription = item.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-                loading = {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(XfSurface)
-                    )
-                },
-                error = {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(XfSurface),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Movie,
-                            contentDescription = null,
-                            tint = XfMuted,
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
-                }
-            )
-            if (item.rating > 0.0) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(Color.Black.copy(alpha = 0.72f))
-                        .padding(horizontal = 6.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Star,
-                        contentDescription = null,
-                        tint = PedidosAccent,
-                        modifier = Modifier.size(10.dp)
-                    )
-                    Spacer(Modifier.width(2.dp))
-                    Text(
-                        text = item.ratingLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                        color = Color.White
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = item.title,
-            style = MaterialTheme.typography.bodySmall.copy(
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.5.sp,
-                lineHeight = 16.sp
-            ),
-            color = XfText,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = listOfNotNull(item.year?.takeIf { it.isNotBlank() }, item.kind.label).joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp),
-            color = XfMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PedidoDetailSheet(
     media: MediaItem,
     onDismiss: () -> Unit,
-    onOpenDetails: (MediaItem) -> Unit
+    onOpenDetails: (MediaItem) -> Unit,
+    onCastClick: (CastMember) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val repository = remember { HomeRepository() }
@@ -1264,62 +1253,16 @@ private fun PedidoDetailSheet(
                             failed = availabilityFailed
                         )
                     }
-                    val providers = availability?.providers
-                    val sourceText = when {
-                        availabilityLoading -> "A verificar SmartPlay e Hyper..."
-                        availabilityFailed -> "Não foi possível verificar as fontes agora."
-                        availability?.available == true -> {
-                            val names = buildList {
-                                if (providers?.smartplay == true) add("SmartPlay")
-                                if (providers?.hyper == true) add("Hyper")
-                            }
-                            if (names.isEmpty()) "Disponível nas fontes" else "Disponível em " + names.joinToString(" e ")
-                        }
-                        availability != null -> "Sem fontes disponíveis no SmartPlay ou Hyper."
-                        else -> ""
-                    }
-                    if (sourceText.isNotBlank()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = sourceText,
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                            color = if (!availabilityLoading && !availabilityFailed && availability?.available == true) {
-                                PedidosGreen.copy(alpha = 0.9f)
-                            } else {
-                                XfMuted
-                            }
-                        )
-                    }
                 }
             }
 
             item(key = "detail-synopsis") {
-                Column(
+                PedidoSynopsisCard(
+                    text = detailed.overview.ifBlank { "Sinopse não disponível." },
                     modifier = Modifier
-                        .fillMaxWidth()
                         .padding(horizontal = 18.dp)
                         .padding(top = 14.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(PedidosCardBg)
-                        .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(18.dp))
-                        .padding(16.dp)
-                ) {
-                    Text(
-                        text = "SINOPSE",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 10.5.sp,
-                            letterSpacing = 1.2.sp
-                        ),
-                        color = Color.White.copy(alpha = 0.64f)
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = detailed.overview.ifBlank { "Sinopse não disponível." },
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 20.sp),
-                        color = Color.White.copy(alpha = 0.86f)
-                    )
-                }
+                )
             }
 
             if (loadingCast || cast.isNotEmpty()) {
@@ -1377,7 +1320,10 @@ private fun PedidoDetailSheet(
                                     items = cast,
                                     key = { "${it.id ?: it.name}-${it.character ?: ""}" }
                                 ) { member ->
-                                    PedidoCastCard(person = member)
+                                    PedidoCastCard(
+                                        person = member,
+                                        onClick = { onCastClick(member) }
+                                    )
                                 }
                             }
                         }
@@ -1419,6 +1365,58 @@ private fun PedidoDetailSheet(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PedidoSynopsisCard(
+    text: String,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(18.dp)
+    var full by rememberSaveable(text) { mutableStateOf(false) }
+    var cut by remember(text) { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(PedidosCardBg)
+            .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+            .animateContentSize()
+            .padding(16.dp)
+    ) {
+        Text(
+            text = "SINOPSE",
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.5.sp,
+                letterSpacing = 1.2.sp
+            ),
+            color = Color.White.copy(alpha = 0.64f)
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 20.sp),
+            color = Color.White.copy(alpha = 0.86f),
+            maxLines = if (full) Int.MAX_VALUE else 3,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (!full) cut = it.hasVisualOverflow }
+        )
+        if (cut || full) {
+            Text(
+                text = if (full) "Ver menos" else "Ver mais",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp
+                ),
+                color = PedidosAccent,
+                modifier = Modifier
+                    .clickable { full = !full }
+                    .padding(top = 6.dp)
+            )
         }
     }
 }
@@ -1508,9 +1506,14 @@ private fun PedidoAvailabilityPill(
 }
 
 @Composable
-private fun PedidoCastCard(person: CastMember) {
+private fun PedidoCastCard(
+    person: CastMember,
+    onClick: () -> Unit
+) {
     Column(
-        modifier = Modifier.width(84.dp),
+        modifier = Modifier
+            .bounceClick(onClick = onClick)
+            .width(84.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         PedidoPersonPhoto(

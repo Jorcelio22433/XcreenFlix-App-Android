@@ -108,7 +108,9 @@ data class PedidoHistoryDto(
 data class PedidoRequestDto(
     @SerializedName("message") val message: String,
     @SerializedName("history") val history: List<PedidoHistoryDto> = emptyList(),
-    @SerializedName("limit") val limit: Int = 6
+    @SerializedName("limit") val limit: Int = 6,
+    @SerializedName("offset") val offset: Int = 0,
+    @SerializedName("skip_reply") val skipReply: Boolean = false
 )
 
 data class PedidoItemDto(
@@ -173,6 +175,7 @@ data class PedidoResponseDto(
     @SerializedName("items") val items: List<PedidoItemDto> = emptyList(),
     @SerializedName("people") val people: List<PedidoPersonDto> = emptyList(),
     @SerializedName("total") val total: Int = 0,
+    @SerializedName("has_more") val hasMore: Boolean = false,
     @SerializedName("error") val error: String? = null,
     @SerializedName("detail") val detail: String? = null
 )

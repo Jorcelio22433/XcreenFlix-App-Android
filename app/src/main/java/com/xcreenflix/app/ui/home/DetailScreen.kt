@@ -176,7 +176,7 @@ fun DetailRoute(
         seasonError = false
         seasonEpisodes = emptyList()
         try {
-            seasonEpisodes = repository.loadSeasonEpisodes(item, target)
+            seasonEpisodes = repository.loadSeasonEpisodes(detail?.item ?: item, target)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

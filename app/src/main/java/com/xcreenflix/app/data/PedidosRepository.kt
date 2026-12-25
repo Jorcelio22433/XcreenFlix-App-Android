@@ -4,12 +4,16 @@ object PedidosRepository {
     suspend fun ask(
         message: String,
         history: List<PedidoHistoryDto>,
-        limit: Int = 6
+        limit: Int = 6,
+        offset: Int = 0,
+        skipReply: Boolean = false
     ): PedidoResponseDto = XcreenClient.api.pedir(
         PedidoRequestDto(
             message = message,
             history = history,
-            limit = limit
+            limit = limit,
+            offset = offset,
+            skipReply = skipReply
         )
     )
 

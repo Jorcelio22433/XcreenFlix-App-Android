@@ -117,6 +117,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -215,13 +217,6 @@ fun HomeRoute(
             )
         }
 
-        showPedidos -> {
-            PedidosRoute(
-                onBack = { showPedidos = false },
-                onItemClick = { openDetail(it) }
-            )
-        }
-
         allSection != null -> {
             EpisodesAllRoute(
                 sectionId = allSection.id,
@@ -244,35 +239,57 @@ fun HomeRoute(
                 searchOpen = false
                 searchQuery = ""
             }
-            HomeScreen(
-                state = state,
-                onRetry = { viewModel.load(force = true) },
-                onOpenSectionAll = { section -> allSectionId = section.id },
-                onItemClick = { openDetail(it) },
-                searchActive = searchOpen,
-                searchQuery = searchQuery,
-                onSearchClick = {
-                    searchOpen = true
-                    searchQuery = ""
-                },
-                onHistoryClick = {
-                    historyItems = HistoryStore.load(context)
-                    showHistory = true
-                },
-                onPedidosClick = { showPedidos = true },
-                onSearchQueryChange = { searchQuery = it },
-                onSearchClose = {
-                    searchOpen = false
-                    searchQuery = ""
-                },
-                onSearchSubmit = { query ->
-                    val trimmed = query.trim()
-                    if (trimmed.isNotEmpty()) {
-                        searchQuery = trimmed
-                        searchResultsQuery = trimmed
+            Box(modifier = Modifier.fillMaxSize()) {
+                HomeScreen(
+                    state = state,
+                    onRetry = { viewModel.load(force = true) },
+                    onOpenSectionAll = { section -> allSectionId = section.id },
+                    onItemClick = { openDetail(it) },
+                    searchActive = searchOpen,
+                    searchQuery = searchQuery,
+                    onSearchClick = {
+                        searchOpen = true
+                        searchQuery = ""
+                    },
+                    onHistoryClick = {
+                        historyItems = HistoryStore.load(context)
+                        showHistory = true
+                    },
+                    onPedidosClick = { showPedidos = true },
+                    onSearchQueryChange = { searchQuery = it },
+                    onSearchClose = {
+                        searchOpen = false
+                        searchQuery = ""
+                    },
+                    onSearchSubmit = { query ->
+                        val trimmed = query.trim()
+                        if (trimmed.isNotEmpty()) {
+                            searchQuery = trimmed
+                            searchResultsQuery = trimmed
+                        }
+                    }
+                )
+                if (showPedidos) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        awaitPointerEvent(PointerEventPass.Final)
+                                            .changes
+                                            .forEach { it.consume() }
+                                    }
+                                }
+                            }
+                    ) {
+                        PedidosRoute(
+                            onBack = { showPedidos = false },
+                            onItemClick = { openDetail(it) }
+                        )
                     }
                 }
-            )
+            }
         }
     }
 }

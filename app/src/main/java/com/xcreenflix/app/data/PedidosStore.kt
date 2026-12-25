@@ -11,6 +11,7 @@ data class PedidoMessage(
     val content: String = "",
     val items: List<MediaItem> = emptyList(),
     val people: List<CastMember>? = null,
+    val hasMore: Boolean = true,
     val createdAt: Long = System.currentTimeMillis()
 )
 
