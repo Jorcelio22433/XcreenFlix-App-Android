@@ -1519,7 +1519,7 @@ private fun EpisodeListCard(
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(8.dp)
     var expanded by rememberSaveable(item.id, item.episodeCode) { mutableStateOf(false) }
     val enter = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
@@ -1533,7 +1533,6 @@ private fun EpisodeListCard(
         )
     }
     val primary = item.episodeLabel ?: item.episodeCode?.let { "EP $it" } ?: "Episódio"
-    val secondary = episodeDateLabel(item) ?: item.title
 
     Column(
         modifier = Modifier
@@ -1557,7 +1556,7 @@ private fun EpisodeListCard(
                 modifier = Modifier
                     .width(112.dp)
                     .height(72.dp)
-                    .clip(RoundedCornerShape(7.dp))
+                    .clip(RoundedCornerShape(4.dp))
                     .background(Color(0xFF28282C))
                     .clickable(onClick = onClick),
                 contentAlignment = Alignment.Center
@@ -1619,33 +1618,52 @@ private fun EpisodeListCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (secondary.isNotBlank()) {
-                    Text(
-                        text = secondary,
-                        color = XfMuted,
-                        fontSize = 11.5.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp)
+                if (item.audios.isNotEmpty()) {
+                    AudioPills(
+                        audios = item.audios,
+                        modifier = Modifier.padding(top = 4.dp)
                     )
                 }
             }
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.06f))
-                    .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
-                    .clickable { expanded = !expanded },
-                contentAlignment = Alignment.Center
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp
-                    else Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = if (expanded) "Fechar sinopse" else "Abrir sinopse",
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
+                        .clickable {
+                            Toast.makeText(context, "Download em breve.", Toast.LENGTH_SHORT).show()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Download,
+                        contentDescription = "Baixar",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
+                        .clickable { expanded = !expanded },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp
+                        else Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = if (expanded) "Fechar sinopse" else "Abrir sinopse",
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
         }
         if (expanded) {
@@ -1655,12 +1673,6 @@ private fun EpisodeListCard(
             )
         }
     }
-}
-
-private fun episodeDateLabel(item: MediaItem): String? {
-    val raw = item.availableAt?.takeIf { it.length >= 10 }?.take(10) ?: return null
-    val parts = raw.split("-")
-    return if (parts.size == 3) "${parts[2]}/${parts[1]}/${parts[0]}" else raw
 }
 
 @Composable
