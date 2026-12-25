@@ -158,7 +158,7 @@ fun DetailRoute(
             val loaded = repository.loadDetails(item)
             detail = loaded
             val initial = loaded.defaultSeason ?: loaded.seasons.firstOrNull()?.number
-            val saved = seasonPrefs.getInt(item.id.toString(), -1)
+            val saved = runCatching { seasonPrefs.getInt(item.id.toString(), -1) }.getOrDefault(-1)
             val chosen = loaded.seasons.firstOrNull { it.number == saved }?.number ?: initial
             selectedSeason = chosen
             // os episódios recebidos são da temporada padrão; a guardada carrega ao abrir a lista
@@ -219,8 +219,18 @@ fun DetailRoute(
                     seasonError = seasonError,
                     playbackActive = playbackRequest != null,
                     onSelectSeason = { number ->
+                        val changed = selectedSeason != number
                         selectedSeason = number
-                        seasonPrefs.edit().putInt(item.id.toString(), number).apply()
+                        if (changed) {
+                            requestedSeason = number
+                            seasonEpisodes = emptyList()
+                            seasonLoading = false
+                            seasonError = false
+                            seasonRetryToken = 0
+                        }
+                        runCatching {
+                            seasonPrefs.edit().putInt(item.id.toString(), number).apply()
+                        }
                     },
                     onRequestEpisodes = {
                         requestedSeason = selectedSeason
@@ -525,7 +535,10 @@ private fun DetailScreen(
     var showSeasons by remember(item.id) { mutableStateOf(false) }
     var showEpisodes by remember(item.id) { mutableStateOf(false) }
     // guardado fora do diálogo para a lista voltar na mesma posição
-    val episodesListState = androidx.compose.runtime.key(selectedSeason) { rememberLazyListState() }
+    val episodesListState = rememberLazyListState()
+    LaunchedEffect(selectedSeason) {
+        episodesListState.scrollToItem(0)
+    }
     var isFavorite by remember(item.id) { mutableStateOf(false) }
     val repository = remember { HomeRepository() }
     var selectedPerson by remember(item.id) { mutableStateOf<CastMember?>(null) }
@@ -658,7 +671,10 @@ private fun DetailScreen(
                             ?: "Temporada",
                         showPlayIcon = false,
                         modifier = Modifier.weight(1f),
-                        onClick = { showSeasons = true }
+                        onClick = {
+                            showEpisodes = false
+                            showSeasons = true
+                        }
                     )
                 }
                 DetailPillButton(
@@ -666,6 +682,7 @@ private fun DetailScreen(
                     showPlayIcon = false,
                     modifier = Modifier.weight(1f),
                     onClick = {
+                        showSeasons = false
                         showEpisodes = true
                         onRequestEpisodes()
                     }
@@ -709,7 +726,7 @@ private fun DetailScreen(
         }
     }
 
-    if (showSeasons) {
+    if (showSeasons && !playbackActive) {
         ModalBottomSheet(
             onDismissRequest = { showSeasons = false },
             containerColor = Color(0xFF141417)
@@ -724,9 +741,9 @@ private fun DetailScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    onSelectSeason(season.number)
                                     showSeasons = false
                                     showEpisodes = false
+                                    onSelectSeason(season.number)
                                 }
                                 .padding(horizontal = 24.dp, vertical = 16.dp)
                         )
