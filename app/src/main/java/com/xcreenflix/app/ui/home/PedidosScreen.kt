@@ -639,46 +639,15 @@ private fun EmptyPedidos(
         "Filmes de ação para hoje",
         "Fala-me sobre Interestelar"
     )
-    val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(
-        initialValue = 1f,
-        targetValue = 1.07f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse-scale"
-    )
     Column(
         modifier = modifier.padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            modifier = appear(0)
-                .graphicsLayer {
-                    scaleX = pulse
-                    scaleY = pulse
-                }
-                .size(72.dp)
-                .clip(CircleShape)
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            PedidosAccent.copy(alpha = 0.26f),
-                            PedidosAccent.copy(alpha = 0.08f)
-                        )
-                    )
-                )
-                .border(1.dp, PedidosAccent.copy(alpha = 0.30f), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.AutoAwesome,
-                contentDescription = null,
-                tint = PedidosAccent,
-                modifier = Modifier.size(32.dp)
-            )
-        }
+        TvPedidosFab(
+            modifier = appear(0),
+            iconSize = 104.dp
+        )
         Spacer(Modifier.height(20.dp))
         Text(
             text = "Em que posso ajudar?",

@@ -131,6 +131,32 @@ class HomeRepository(
         )
     }
 
+    suspend fun loadSources(item: MediaItem, season: Int? = null, episode: Int? = null): List<PlaySource> {
+        val slug = item.slug?.takeIf { it.isNotBlank() }
+            ?: item.id.takeIf { it > 0 }?.toString()
+            ?: return emptyList()
+        val kind = when (item.kind) {
+            MediaKind.MOVIE -> "filmes"
+            MediaKind.ANIME -> "animes"
+            MediaKind.NOVELA -> "novelas"
+            MediaKind.DORAMA -> "doramas"
+            MediaKind.SERIES, MediaKind.TOKUSATSU -> "series"
+        }
+        val response = xcreenApi.sources(
+            slug = slug,
+            kind = kind,
+            tmdb = item.tmdbId?.takeIf { it.isNotBlank() },
+            title = item.title.takeIf { it.isNotBlank() },
+            year = item.year?.takeIf { it.isNotBlank() },
+            season = season?.takeIf { it > 0 },
+            episode = episode?.takeIf { it > 0 }
+        )
+        if (!response.error.isNullOrBlank()) {
+            throw IllegalStateException(response.message?.takeIf { it.isNotBlank() } ?: response.error)
+        }
+        return response.sources.mapNotNull { it.toPlaySource() }
+    }
+
     suspend fun loadDetails(item: MediaItem, season: Int? = null): MediaDetail {
         val slug = item.slug?.takeIf { it.isNotBlank() }
             ?: item.id.takeIf { it > 0 }?.toString()

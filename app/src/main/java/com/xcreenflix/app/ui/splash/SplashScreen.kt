@@ -378,7 +378,7 @@ private fun hasInternet(context: Context): Boolean {
         capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
 }
 
-private const val TELEGRAM_URL = "https://t.me/+n4pWgnSYpfI0NDhk"
+private val TELEGRAM_URL = com.xcreenflix.app.ui.components.TELEGRAM_SUPPORT_URL
 
 private fun openTelegram(context: Context) {
     // o link t.me abre direto no app do Telegram; sem o app, abre no navegador

@@ -137,6 +137,7 @@ fun DetailRoute(
     var seasonLoading by remember(item.id) { mutableStateOf(false) }
     var seasonError by remember(item.id) { mutableStateOf(false) }
     var seasonRetryToken by remember(item.id) { mutableIntStateOf(0) }
+    var playbackRequest by remember(item.id) { mutableStateOf<PlaybackRequest?>(null) }
 
     LaunchedEffect(item.id, item.slug, retryToken) {
         loading = true
@@ -198,41 +199,57 @@ fun DetailRoute(
     }
 
     when {
-        detail != null -> DetailScreen(
-            detail = detail!!,
-            recommendations = recommendations,
-            selectedSeason = selectedSeason,
-            seasonEpisodes = seasonEpisodes,
-            seasonLoading = seasonLoading,
-            seasonError = seasonError,
-            onSelectSeason = { selectedSeason = it },
-            onRequestEpisodes = {
-                requestedSeason = selectedSeason
-                seasonRetryToken += 1
-            },
-            onRetrySeason = {
-                requestedSeason = selectedSeason
-                seasonRetryToken += 1
-            },
-            onBack = onBack,
-            onPlayClick = {
-                Toast.makeText(context, "Reprodutor em breve.", Toast.LENGTH_SHORT).show()
-            },
-            onRefresh = {
-                // atualiza em silêncio, sem voltar à tela de carregamento
-                runCatching { repository.loadDetails(item) }.onSuccess { detail = it }
-            },
-            onItemClick = onOpenDetail,
-            onSeeAllRecommendations = {
-                onSeeAllRecommendations(
-                    RecommendationsSpec(
-                        kind = detail!!.item.kind,
-                        genreSlug = detail!!.genreSlugs.firstOrNull(),
-                        genreName = detail!!.genres.firstOrNull()
-                    )
+        detail != null -> {
+            val loaded = detail!!
+            Box(modifier = Modifier.fillMaxSize()) {
+                DetailScreen(
+                    detail = loaded,
+                    recommendations = recommendations,
+                    selectedSeason = selectedSeason,
+                    seasonEpisodes = seasonEpisodes,
+                    seasonLoading = seasonLoading,
+                    seasonError = seasonError,
+                    onSelectSeason = { selectedSeason = it },
+                    onRequestEpisodes = {
+                        requestedSeason = selectedSeason
+                        seasonRetryToken += 1
+                    },
+                    onRetrySeason = {
+                        requestedSeason = selectedSeason
+                        seasonRetryToken += 1
+                    },
+                    onBack = onBack,
+                    onPlayClick = { episode ->
+                        val target = loaded.item
+                        val isSeries = episode != null || loaded.seasons.isNotEmpty() || loaded.episodes.isNotEmpty()
+                        playbackRequest = PlaybackRequest(
+                            item = target,
+                            season = episode?.seasonNumber ?: if (isSeries) selectedSeason else null,
+                            episode = episode?.episodeNumber,
+                            displayTitle = target.title
+                        )
+                    },
+                    onRefresh = {
+                        // atualiza em silêncio, sem voltar à tela de carregamento
+                        runCatching { repository.loadDetails(item) }.onSuccess { detail = it }
+                    },
+                    onItemClick = onOpenDetail,
+                    onSeeAllRecommendations = {
+                        onSeeAllRecommendations(
+                            RecommendationsSpec(
+                                kind = loaded.item.kind,
+                                genreSlug = loaded.genreSlugs.firstOrNull(),
+                                genreName = loaded.genres.firstOrNull()
+                            )
+                        )
+                    }
+                )
+                PlaybackHost(
+                    request = playbackRequest,
+                    onClose = { playbackRequest = null }
                 )
             }
-        )
+        }
 
         error -> DetailErrorScreen(item = item, onBack = onBack, onRetry = { retryToken += 1 })
 
@@ -422,7 +439,7 @@ private fun DetailScreen(
     onRequestEpisodes: () -> Unit,
     onRetrySeason: () -> Unit,
     onBack: () -> Unit,
-    onPlayClick: () -> Unit,
+    onPlayClick: (MediaItem?) -> Unit,
     onRefresh: suspend () -> Unit = {},
     onItemClick: (MediaItem) -> Unit = {},
     onSeeAllRecommendations: () -> Unit = {}
@@ -634,7 +651,7 @@ private fun DetailScreen(
                 DetailPillButton(
                     text = "Assistir",
                     modifier = Modifier.weight(1f),
-                    onClick = onPlayClick
+                    onClick = { onPlayClick(null) }
                 )
             }
 
@@ -753,7 +770,7 @@ private fun DetailScreen(
                                 item = episode,
                                 onClick = {
                                     showEpisodes = false
-                                    onPlayClick()
+                                    onPlayClick(episode)
                                 }
                             )
                         }

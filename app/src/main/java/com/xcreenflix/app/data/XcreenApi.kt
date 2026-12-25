@@ -100,6 +100,51 @@ data class XcreenDetailsResponse(
 )
 
 
+data class XcreenSourceDto(
+    @SerializedName("id") val id: Any? = null,
+    @SerializedName("url") val url: String? = null,
+    @SerializedName("play") val play: String? = null,
+    @SerializedName("embed") val embed: String? = null,
+    @SerializedName("server") val server: String? = null,
+    @SerializedName("label") val label: String? = null,
+    @SerializedName("quality") val quality: String? = null,
+    @SerializedName("audio") val audio: String? = null,
+    @SerializedName("audio_label") val audioLabel: String? = null,
+    @SerializedName("language") val language: String? = null,
+    @SerializedName("format") val format: String? = null,
+    @SerializedName("type") val type: String? = null
+) {
+    fun toPlaySource(): PlaySource? {
+        val link = listOf(url, play, embed).firstOrNull { !it.isNullOrBlank() } ?: return null
+        if (!link.startsWith("http://") && !link.startsWith("https://")) return null
+        return PlaySource(
+            url = link,
+            server = server?.takeIf { it.isNotBlank() },
+            quality = quality?.takeIf { it.isNotBlank() },
+            audio = audio?.takeIf { it.isNotBlank() },
+            audioLabel = (audioLabel ?: language)?.takeIf { it.isNotBlank() },
+            format = format?.takeIf { it.isNotBlank() }
+        )
+    }
+}
+
+data class XcreenSourcesResponse(
+    @SerializedName("title") val title: String? = null,
+    @SerializedName("kind") val kind: String? = null,
+    @SerializedName("sources") val sources: List<XcreenSourceDto> = emptyList(),
+    @SerializedName("error") val error: String? = null,
+    @SerializedName("message") val message: String? = null
+)
+
+data class PlaySource(
+    val url: String,
+    val server: String? = null,
+    val quality: String? = null,
+    val audio: String? = null,
+    val audioLabel: String? = null,
+    val format: String? = null
+)
+
 data class PedidoHistoryDto(
     @SerializedName("role") val role: String,
     @SerializedName("content") val content: String
@@ -284,6 +329,17 @@ interface XcreenApi {
         @Query("noaudios") noaudios: Int? = null,
         @Query("tmdb") tmdb: String? = null
     ): XcreenDetailsResponse
+
+    @GET("api/sources")
+    suspend fun sources(
+        @Query("slug") slug: String? = null,
+        @Query("kind") kind: String? = null,
+        @Query("tmdb") tmdb: String? = null,
+        @Query("title") title: String? = null,
+        @Query("year") year: String? = null,
+        @Query("season") season: Int? = null,
+        @Query("episode") episode: Int? = null
+    ): XcreenSourcesResponse
 
     @GET("api/availability")
     suspend fun availability(

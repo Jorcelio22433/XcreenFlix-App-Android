@@ -1337,9 +1337,10 @@ private fun TopBarIcon(
 // ============================================================
 
 @Composable
-private fun TvPedidosFab(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+internal fun TvPedidosFab(
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    iconSize: Dp = 72.dp
 ) {
     val transition = rememberInfiniteTransition(label = "tv-pedidos")
     val bob by transition.animateFloat(
@@ -1387,21 +1388,27 @@ private fun TvPedidosFab(
         label = "tv-press"
     )
 
+    val clickModifier = if (onClick != null) {
+        Modifier.clickable(
+            interactionSource = interaction,
+            indication = null,
+            onClickLabel = "Abrir Pedidos",
+            onClick = onClick
+        )
+    } else {
+        Modifier
+    }
+
     Box(
         modifier = modifier
-            .size(72.dp)
+            .size(iconSize)
             .graphicsLayer {
                 translationY = bob.dp.toPx()
                 rotationZ = sway
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                onClickLabel = "Abrir Pedidos",
-                onClick = onClick
-            )
+            .then(clickModifier)
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val u = size.minDimension / 72f
