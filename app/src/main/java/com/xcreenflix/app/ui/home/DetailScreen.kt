@@ -234,11 +234,19 @@ fun DetailRoute(
                     onPlayClick = { episode ->
                         val target = loaded.item
                         val isSeries = episode != null || loaded.seasons.isNotEmpty() || loaded.episodes.isNotEmpty()
+                        val seasonNumber = episode?.seasonNumber ?: if (isSeries) selectedSeason else null
+                        val episodeNumber = episode?.episodeNumber
+                        val displayTitle = if (episode != null && episodeNumber != null) {
+                            if (seasonNumber != null) "${seasonNumber}T Episódio $episodeNumber"
+                            else "Episódio $episodeNumber"
+                        } else {
+                            target.title
+                        }
                         playbackRequest = PlaybackRequest(
                             item = target,
-                            season = episode?.seasonNumber ?: if (isSeries) selectedSeason else null,
-                            episode = episode?.episodeNumber,
-                            displayTitle = target.title
+                            season = seasonNumber,
+                            episode = episodeNumber,
+                            displayTitle = displayTitle
                         )
                     },
                     onRefresh = {
