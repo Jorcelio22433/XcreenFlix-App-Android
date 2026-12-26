@@ -170,6 +170,7 @@ fun HomeRoute(
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var showGenres by rememberSaveable { mutableStateOf(false) }
     var showPedidos by rememberSaveable { mutableStateOf(false) }
+    var showJogos by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     var historyItems by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     val allSection = allSectionId?.let { id -> homeSectionSpecs.firstOrNull { it.id == id } }
@@ -235,6 +236,10 @@ fun HomeRoute(
             )
         }
 
+        showJogos -> {
+            JogosRoute(onBack = { showJogos = false })
+        }
+
         allSection != null -> {
             EpisodesAllRoute(
                 sectionId = allSection.id,
@@ -275,6 +280,12 @@ fun HomeRoute(
                     },
                     onHomeClick = {
                         showGenres = false
+                        searchOpen = false
+                        searchQuery = ""
+                    },
+                    onJogosClick = {
+                        showGenres = false
+                        showJogos = true
                         searchOpen = false
                         searchQuery = ""
                     },
@@ -339,6 +350,7 @@ fun HomeRoute(
                         searchQuery = ""
                     },
                     onPedidosClick = { showPedidos = true },
+                    onJogosClick = { showJogos = true },
                     onSearchQueryChange = { searchQuery = it },
                     onSearchClose = {
                         searchOpen = false
@@ -388,6 +400,7 @@ fun HomeScreen(
     onHistoryClick: () -> Unit = {},
     onGenresClick: () -> Unit = {},
     onPedidosClick: () -> Unit = {},
+    onJogosClick: () -> Unit = {},
     onSearchQueryChange: (String) -> Unit = {},
     onSearchClose: () -> Unit = {},
     onSearchSubmit: (String) -> Unit = {},
@@ -615,7 +628,8 @@ fun HomeScreen(
                 when (index) {
                     0 -> {}
                     1 -> onGenresClick()
-                    2 -> showSoon("Downloads na próxima etapa.")
+                    2 -> onJogosClick()
+                    3 -> showSoon("Downloads na próxima etapa.")
                     else -> showSoon("Conta na próxima etapa.")
                 }
             }
@@ -1627,6 +1641,7 @@ private data class NavItem(val label: String, val icon: ImageVector)
 private val NavItems = listOf(
     NavItem("Início", Icons.Rounded.Home),
     NavItem("Gêneros", Icons.Rounded.Category),
+    NavItem("Jogos", Icons.Rounded.SmartDisplay),
     NavItem("Downloads", Icons.Rounded.Download),
     NavItem("Conta", Icons.Rounded.Person)
 )
