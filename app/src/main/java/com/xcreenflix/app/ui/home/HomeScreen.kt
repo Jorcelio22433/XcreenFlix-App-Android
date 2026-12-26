@@ -166,6 +166,7 @@ fun HomeRoute(
     var searchResultsQuery by rememberSaveable { mutableStateOf<String?>(null) }
     var detailItem by remember { mutableStateOf<MediaItem?>(null) }
     var recommendationsSpec by remember { mutableStateOf<RecommendationsSpec?>(null) }
+    var recommendationsOverDetail by remember { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var showGenres by rememberSaveable { mutableStateOf(false) }
     var showPedidos by rememberSaveable { mutableStateOf(false) }
@@ -181,6 +182,9 @@ fun HomeRoute(
     LaunchedEffect(Unit) {
         runCatching { HomeRepository().loadGenres() }
     }
+
+    val showRecommendations = recommendationsSpec != null &&
+        (detailItem == null || recommendationsOverDetail)
 
     when {
         showHistory -> {
@@ -202,23 +206,32 @@ fun HomeRoute(
             )
         }
 
-        recommendationsSpec != null -> {
-            RecommendationsAllRoute(
-                spec = recommendationsSpec!!,
-                onBack = { recommendationsSpec = null },
-                onItemClick = {
-                    recommendationsSpec = null
-                    openDetail(it)
+        detailItem != null && !showRecommendations -> {
+            DetailRoute(
+                item = detailItem!!,
+                onBack = {
+                    detailItem = null
+                    recommendationsOverDetail = false
+                },
+                onOpenDetail = { openDetail(it) },
+                onSeeAllRecommendations = { spec ->
+                    recommendationsSpec = spec
+                    recommendationsOverDetail = true
                 }
             )
         }
 
-        detailItem != null -> {
-            DetailRoute(
-                item = detailItem!!,
-                onBack = { detailItem = null },
-                onOpenDetail = { openDetail(it) },
-                onSeeAllRecommendations = { recommendationsSpec = it }
+        showRecommendations -> {
+            RecommendationsAllRoute(
+                spec = recommendationsSpec!!,
+                onBack = {
+                    recommendationsSpec = null
+                    recommendationsOverDetail = false
+                },
+                onItemClick = { item ->
+                    recommendationsOverDetail = false
+                    openDetail(item)
+                }
             )
         }
 
@@ -266,6 +279,7 @@ fun HomeRoute(
                         searchQuery = ""
                     },
                     onGenreClick = { genre ->
+                        recommendationsOverDetail = false
                         recommendationsSpec = RecommendationsSpec(
                             genreSlug = genre.slug,
                             title = genre.name

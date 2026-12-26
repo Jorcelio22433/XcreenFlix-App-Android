@@ -117,7 +117,6 @@ class HomeRepository(
                     )
                 }
                 .distinctBy { it.slug }
-                .take(14)
             if (items.isNotEmpty()) {
                 GenreCatalogCache.items = items
             }
