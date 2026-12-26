@@ -117,6 +117,7 @@ import com.xcreenflix.app.data.CastMember
 import com.xcreenflix.app.data.HomeRepository
 import com.xcreenflix.app.data.MediaDetail
 import com.xcreenflix.app.data.MediaItem
+import com.xcreenflix.app.data.MediaKind
 import com.xcreenflix.app.ui.components.ShimmerBox
 import com.xcreenflix.app.ui.theme.XfGold
 import com.xcreenflix.app.ui.theme.XfMuted
@@ -1032,14 +1033,7 @@ internal fun PersonCreditsOverlay(
 ) {
     Box(
         modifier = modifier
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Black.copy(alpha = 0.84f),
-                        Color.Black.copy(alpha = 0.95f)
-                    )
-                )
-            )
+            .background(Color.Black)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -1047,7 +1041,7 @@ internal fun PersonCreditsOverlay(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -1065,40 +1059,75 @@ internal fun PersonCreditsOverlay(
                     )
                 }
                 Spacer(Modifier.width(4.dp))
+                Text(
+                    text = "Conteúdos com $displayName",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp,
+                        lineHeight = 25.sp
+                    ),
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 10.dp)
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xFF111113))
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 PersonAvatar(
                     photoUrl = photoUrl,
                     name = displayName,
-                    modifier = Modifier.size(56.dp)
+                    modifier = Modifier.size(52.dp)
                 )
                 Spacer(Modifier.width(12.dp))
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = displayName,
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
-                            lineHeight = 22.sp
+                            fontSize = 17.sp,
+                            lineHeight = 21.sp
                         ),
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(3.dp))
+                    val countLabel = when {
+                        loading -> "A carregar conteúdos..."
+                        items.isNotEmpty() -> "${items.size} conteúdos encontrados"
+                        else -> "Sem conteúdos disponíveis"
+                    }
                     Text(
                         text = listOfNotNull(
                             person.character?.trim()?.takeIf { it.isNotBlank() },
-                            when {
-                                loading -> "A carregar participações..."
-                                items.isNotEmpty() -> "Participações • ${items.size} títulos"
-                                else -> "Participações"
-                            }
+                            "Elenco",
+                            countLabel
                         ).joinToString(" • "),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = XfGold.copy(alpha = 0.9f),
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp
+                        ),
+                        color = Color.White.copy(alpha = 0.82f),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "Dados fornecidos pelo TMDB",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = XfMuted,
+                        maxLines = 1
                     )
                 }
             }
@@ -1149,12 +1178,12 @@ internal fun PersonCreditsOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 28.dp),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp)
                     ) {
                         gridItems(items, key = { it.id }) { media ->
-                            ContentGridCard(
+                            PersonCreditCard(
                                 item = media,
                                 onClick = { onItemClick(media) }
                             )
@@ -1167,17 +1196,94 @@ internal fun PersonCreditsOverlay(
 }
 
 @Composable
+private fun PersonCreditCard(
+    item: MediaItem,
+    onClick: () -> Unit
+) {
+    val posterShape = RoundedCornerShape(10.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.66f)
+                .clip(posterShape)
+                .background(XfSurface)
+        ) {
+            PosterArtwork(item = item)
+        }
+        Text(
+            text = item.title,
+            style = MaterialTheme.typography.titleSmall.copy(
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.5.sp,
+                lineHeight = 16.sp
+            ),
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val kindLabel = when (item.kind) {
+                MediaKind.MOVIE -> "FILME"
+                MediaKind.SERIES -> "SÉRIE"
+                MediaKind.ANIME -> "ANIME"
+                MediaKind.DORAMA -> "DORAMA"
+                MediaKind.NOVELA -> "NOVELA"
+                MediaKind.TOKUSATSU -> "TOKUSATSU"
+            }
+            val audioLabel = item.audios.mapNotNull { audio ->
+                when (audio.lowercase()) {
+                    "dub", "dubbed", "dublado" -> "DUB"
+                    "leg", "sub", "subbed", "legendado" -> "LEG"
+                    else -> null
+                }
+            }.distinct().joinToString(" • ")
+            val meta = listOfNotNull(kindLabel, audioLabel.takeIf { it.isNotBlank() }).joinToString(" | ")
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.sp
+                ),
+                color = XfGold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = item.yearLabel,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = XfMuted,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
 private fun PersonAvatar(
     photoUrl: String?,
     name: String,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(18.dp)
     Box(
         modifier = modifier
-            .clip(shape)
-            .background(XfSurface)
-            .border(1.dp, XfGold.copy(alpha = 0.35f), shape),
+            .clip(CircleShape)
+            .background(Color(0xFF202024)),
         contentAlignment = Alignment.Center
     ) {
         val url = photoUrl?.takeIf { it.isNotBlank() }
@@ -1193,7 +1299,7 @@ private fun PersonAvatar(
                 loading = {
                     ShimmerBox(
                         modifier = Modifier.fillMaxSize(),
-                        shape = RoundedCornerShape(0.dp)
+                        shape = CircleShape
                     )
                 },
                 error = {
@@ -1205,7 +1311,7 @@ private fun PersonAvatar(
                             imageVector = Icons.Rounded.Person,
                             contentDescription = null,
                             tint = XfMuted,
-                            modifier = Modifier.size(26.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
@@ -1215,7 +1321,7 @@ private fun PersonAvatar(
                 imageVector = Icons.Rounded.Person,
                 contentDescription = null,
                 tint = XfMuted,
-                modifier = Modifier.size(26.dp)
+                modifier = Modifier.size(24.dp)
             )
         }
     }
