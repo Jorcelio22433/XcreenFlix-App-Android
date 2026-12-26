@@ -64,14 +64,18 @@ data class RecommendationsUiState(
 fun RecommendationsAllRoute(
     spec: RecommendationsSpec,
     onBack: () -> Unit,
+    initialPage: Int = 1,
+    onPageChange: (Int) -> Unit = {},
     onItemClick: (MediaItem) -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
     val repository = remember { HomeRepository() }
-    val cache = remember { mutableMapOf<Int, EpisodesPage>() }
-    var page by remember { mutableIntStateOf(1) }
-    var retryToken by remember { mutableIntStateOf(0) }
-    var state by remember { mutableStateOf(RecommendationsUiState()) }
+    val cache = remember(spec) { mutableMapOf<Int, EpisodesPage>() }
+    var page by remember(spec) { mutableIntStateOf(initialPage.coerceAtLeast(1)) }
+    var retryToken by remember(spec) { mutableIntStateOf(0) }
+    var state by remember(spec) { mutableStateOf(RecommendationsUiState(page = initialPage.coerceAtLeast(1))) }
+
+    LaunchedEffect(page) { onPageChange(page) }
 
     LaunchedEffect(spec, page, retryToken) {
         val cached = cache[page]

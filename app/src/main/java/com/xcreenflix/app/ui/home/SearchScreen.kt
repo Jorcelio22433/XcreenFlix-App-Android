@@ -60,14 +60,18 @@ data class SearchResultsUiState(
 fun SearchResultsRoute(
     query: String,
     onBack: () -> Unit,
+    initialPage: Int = 1,
+    onPageChange: (Int) -> Unit = {},
     onItemClick: (MediaItem) -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
     val repository = remember { HomeRepository() }
-    val cache = remember { mutableMapOf<Int, EpisodesPage>() }
-    var page by remember { mutableIntStateOf(1) }
-    var retryToken by remember { mutableIntStateOf(0) }
-    var state by remember { mutableStateOf(SearchResultsUiState()) }
+    val cache = remember(query) { mutableMapOf<Int, EpisodesPage>() }
+    var page by remember(query) { mutableIntStateOf(initialPage.coerceAtLeast(1)) }
+    var retryToken by remember(query) { mutableIntStateOf(0) }
+    var state by remember(query) { mutableStateOf(SearchResultsUiState(page = initialPage.coerceAtLeast(1))) }
+
+    LaunchedEffect(page) { onPageChange(page) }
 
     LaunchedEffect(query, page, retryToken) {
         val cached = cache[page]

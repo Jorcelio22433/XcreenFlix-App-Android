@@ -117,7 +117,6 @@ import com.xcreenflix.app.data.CastMember
 import com.xcreenflix.app.data.HomeRepository
 import com.xcreenflix.app.data.MediaDetail
 import com.xcreenflix.app.data.MediaItem
-import com.xcreenflix.app.data.MediaKind
 import com.xcreenflix.app.ui.components.ShimmerBox
 import com.xcreenflix.app.ui.theme.XfGold
 import com.xcreenflix.app.ui.theme.XfMuted
@@ -1178,12 +1177,12 @@ internal fun PersonCreditsOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
-                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 28.dp),
-                        horizontalArrangement = Arrangement.spacedBy(9.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp)
+                        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        gridItems(items, key = { it.id }) { media ->
-                            PersonCreditCard(
+                        gridItems(items, key = { "${it.kind.name}:${it.slug ?: it.id}" }) { media ->
+                            ContentGridCard(
                                 item = media,
                                 onClick = { onItemClick(media) }
                             )
@@ -1191,85 +1190,6 @@ internal fun PersonCreditsOverlay(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun PersonCreditCard(
-    item: MediaItem,
-    onClick: () -> Unit
-) {
-    val posterShape = RoundedCornerShape(10.dp)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(0.66f)
-                .clip(posterShape)
-                .background(XfSurface)
-        ) {
-            PosterArtwork(item = item)
-        }
-        Text(
-            text = item.title,
-            style = MaterialTheme.typography.titleSmall.copy(
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.5.sp,
-                lineHeight = 16.sp
-            ),
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp)
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 3.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val kindLabel = when (item.kind) {
-                MediaKind.MOVIE -> "FILME"
-                MediaKind.SERIES -> "SÉRIE"
-                MediaKind.ANIME -> "ANIME"
-                MediaKind.DORAMA -> "DORAMA"
-                MediaKind.NOVELA -> "NOVELA"
-                MediaKind.TOKUSATSU -> "TOKUSATSU"
-            }
-            val audioLabel = item.audios.mapNotNull { audio ->
-                when (audio.lowercase()) {
-                    "dub", "dubbed", "dublado" -> "DUB"
-                    "leg", "sub", "subbed", "legendado" -> "LEG"
-                    else -> null
-                }
-            }.distinct().joinToString(" • ")
-            val meta = listOfNotNull(kindLabel, audioLabel.takeIf { it.isNotBlank() }).joinToString(" | ")
-            Text(
-                text = meta,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.sp
-                ),
-                color = XfGold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Text(
-                text = item.yearLabel,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                color = XfMuted,
-                maxLines = 1
-            )
         }
     }
 }

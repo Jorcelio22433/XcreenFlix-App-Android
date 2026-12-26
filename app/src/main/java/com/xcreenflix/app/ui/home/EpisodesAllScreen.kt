@@ -100,16 +100,20 @@ fun EpisodesAllRoute(
     sectionId: String,
     title: String,
     onBack: () -> Unit,
+    initialPage: Int = 1,
+    onPageChange: (Int) -> Unit = {},
     onItemClick: (MediaItem) -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     val repository = remember { HomeRepository() }
     val isEpisodes = sectionId == "ultimos-episodios"
-    val cache = remember { mutableMapOf<Int, EpisodesPage>() }
-    var page by remember { mutableIntStateOf(1) }
-    var retryToken by remember { mutableIntStateOf(0) }
-    var state by remember { mutableStateOf(EpisodesAllUiState()) }
+    val cache = remember(sectionId) { mutableMapOf<Int, EpisodesPage>() }
+    var page by remember(sectionId) { mutableIntStateOf(initialPage.coerceAtLeast(1)) }
+    var retryToken by remember(sectionId) { mutableIntStateOf(0) }
+    var state by remember(sectionId) { mutableStateOf(EpisodesAllUiState(page = initialPage.coerceAtLeast(1))) }
+
+    LaunchedEffect(page) { onPageChange(page) }
 
     LaunchedEffect(page, retryToken) {
         val cached = cache[page]

@@ -88,6 +88,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -164,7 +165,10 @@ fun HomeRoute(
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchResultsQuery by rememberSaveable { mutableStateOf<String?>(null) }
-    var detailItem by remember { mutableStateOf<MediaItem?>(null) }
+    var allSectionPage by rememberSaveable { mutableIntStateOf(1) }
+    var searchPage by rememberSaveable { mutableIntStateOf(1) }
+    var recommendationsPage by rememberSaveable { mutableIntStateOf(1) }
+    var detailStack by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var recommendationsSpec by remember { mutableStateOf<RecommendationsSpec?>(null) }
     var recommendationsOverDetail by remember { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
@@ -178,7 +182,7 @@ fun HomeRoute(
         HistoryStore.add(context, item)
         historyItems = HistoryStore.load(context)
         returnToHistory = fromHistory
-        detailItem = item
+        detailStack = detailStack + item
     }
     val openDetail: (MediaItem) -> Unit = { item -> openDetailFrom(item, false) }
 
@@ -187,7 +191,7 @@ fun HomeRoute(
     }
 
     val showRecommendations = recommendationsSpec != null &&
-        (detailItem == null || recommendationsOverDetail)
+        (detailStack.isEmpty() || recommendationsOverDetail)
 
     when {
         showHistory -> {
@@ -209,29 +213,42 @@ fun HomeRoute(
             )
         }
 
-        detailItem != null && !showRecommendations -> {
-            DetailRoute(
-                item = detailItem!!,
-                onBack = {
-                    detailItem = null
-                    recommendationsOverDetail = false
-                    if (returnToHistory) {
-                        returnToHistory = false
-                        historyItems = HistoryStore.load(context)
-                        showHistory = true
+        detailStack.isNotEmpty() && !showRecommendations -> {
+            Box(modifier = Modifier.fillMaxSize()) {
+                detailStack.forEachIndexed { index, stackItem ->
+                    key(index, stackItem.slug ?: stackItem.id) {
+                        DetailRoute(
+                            item = stackItem,
+                            onBack = {
+                                if (detailStack.size > index + 1) {
+                                    detailStack = detailStack.dropLast(1)
+                                } else {
+                                    detailStack = emptyList()
+                                    recommendationsOverDetail = false
+                                    if (returnToHistory) {
+                                        returnToHistory = false
+                                        historyItems = HistoryStore.load(context)
+                                        showHistory = true
+                                    }
+                                }
+                            },
+                            onOpenDetail = { openDetail(it) },
+                            onSeeAllRecommendations = { spec ->
+                                recommendationsPage = 1
+                                recommendationsSpec = spec
+                                recommendationsOverDetail = true
+                            }
+                        )
                     }
-                },
-                onOpenDetail = { openDetail(it) },
-                onSeeAllRecommendations = { spec ->
-                    recommendationsSpec = spec
-                    recommendationsOverDetail = true
                 }
-            )
+            }
         }
 
         showRecommendations -> {
             RecommendationsAllRoute(
                 spec = recommendationsSpec!!,
+                initialPage = recommendationsPage,
+                onPageChange = { recommendationsPage = it },
                 onBack = {
                     recommendationsSpec = null
                     recommendationsOverDetail = false
@@ -247,6 +264,8 @@ fun HomeRoute(
             EpisodesAllRoute(
                 sectionId = allSection.id,
                 title = allSection.title,
+                initialPage = allSectionPage,
+                onPageChange = { allSectionPage = it },
                 onBack = { allSectionId = null },
                 onItemClick = { openDetail(it) }
             )
@@ -255,6 +274,8 @@ fun HomeRoute(
         searchResultsQuery != null -> {
             SearchResultsRoute(
                 query = searchResultsQuery.orEmpty(),
+                initialPage = searchPage,
+                onPageChange = { searchPage = it },
                 onBack = { searchResultsQuery = null },
                 onItemClick = { openDetail(it) }
             )
@@ -278,6 +299,7 @@ fun HomeRoute(
                         val trimmed = query.trim()
                         if (trimmed.isNotEmpty()) {
                             searchQuery = trimmed
+                            searchPage = 1
                             searchResultsQuery = trimmed
                         }
                     },
@@ -288,6 +310,7 @@ fun HomeRoute(
                     },
                     onGenreClick = { genre ->
                         recommendationsOverDetail = false
+                        recommendationsPage = 1
                         recommendationsSpec = RecommendationsSpec(
                             genreSlug = genre.slug,
                             title = genre.name
@@ -329,7 +352,10 @@ fun HomeRoute(
                 HomeScreen(
                     state = state,
                     onRetry = { viewModel.load(force = true) },
-                    onOpenSectionAll = { section -> allSectionId = section.id },
+                    onOpenSectionAll = { section ->
+                        allSectionPage = 1
+                        allSectionId = section.id
+                    },
                     onItemClick = { openDetail(it) },
                     searchActive = searchOpen,
                     searchQuery = searchQuery,
@@ -356,6 +382,7 @@ fun HomeRoute(
                         val trimmed = query.trim()
                         if (trimmed.isNotEmpty()) {
                             searchQuery = trimmed
+                            searchPage = 1
                             searchResultsQuery = trimmed
                         }
                     }
