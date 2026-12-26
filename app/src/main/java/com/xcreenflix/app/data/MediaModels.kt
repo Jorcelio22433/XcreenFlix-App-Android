@@ -33,6 +33,7 @@ data class MediaItem(
     val seasonNumber: Int? = null,
     val episodeNumber: Int? = null,
     val audios: List<String> = emptyList(),
+    val audiosChecked: Boolean = false,
     val tmdbId: String? = null,
     val availableAt: String? = null
 ) {

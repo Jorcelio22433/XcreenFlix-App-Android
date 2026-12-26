@@ -47,6 +47,10 @@ private object GenreCatalogCache {
     var items: List<GenreCard>? = null
 }
 
+private object EpisodeAudioCache {
+    val values = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+}
+
 class HomeRepository(
     private val api: TmdbApi = TmdbClient.api,
     private val xcreenApi: XcreenApi = XcreenClient.api,
@@ -413,6 +417,7 @@ class HomeRepository(
                     slug = slug,
                     kind = if (item.kind == MediaKind.MOVIE) "movie" else kind,
                     season = season,
+                    checkAudio = 1,
                     tmdb = tmdbId
                 )
                 if (response.item != null) return response
@@ -434,6 +439,7 @@ class HomeRepository(
                     slug = attemptSlug,
                     kind = attemptKind,
                     season = season,
+                    checkAudio = 1,
                     light = attemptLight
                 )
                 if (response.item != null) return response
@@ -454,11 +460,36 @@ class HomeRepository(
             slug = slug,
             kind = if (item.tmdbId != null && item.kind == MediaKind.MOVIE) "movie" else detailsKindQuery(item.kind),
             season = season,
+            checkAudio = 1,
             tmdb = item.tmdbId
         )
         return response.episodes.orEmpty()
             .mapNotNull { it.toMediaItem(item.kind) }
             .distinctBy { it.id }
+    }
+
+    suspend fun loadEpisodeAudios(series: MediaItem, season: Int, episode: Int): List<String> {
+        val slug = series.slug?.takeIf { it.isNotBlank() }
+            ?: series.id.takeIf { it > 0 }?.toString()
+            ?: return emptyList()
+        val key = "${series.kind}:$slug:$season:$episode"
+        EpisodeAudioCache.values[key]?.let { return it }
+        val sources = loadSources(series, season, episode)
+        val audios = sources
+            .flatMap { source -> listOfNotNull(source.audio, source.audioLabel) }
+            .mapNotNull { normalizeAudioToken(it) }
+            .distinct()
+        if (audios.isNotEmpty()) EpisodeAudioCache.values[key] = audios
+        return audios
+    }
+
+    private fun normalizeAudioToken(raw: String): String? {
+        val value = raw.trim().lowercase()
+        return when {
+            value.startsWith("dub") || value.contains("dubl") -> "dub"
+            value.startsWith("leg") || value.startsWith("sub") || value.contains("legend") -> "sub"
+            else -> null
+        }
     }
 
     suspend fun loadPersonCredits(person: CastMember): PersonCredits {

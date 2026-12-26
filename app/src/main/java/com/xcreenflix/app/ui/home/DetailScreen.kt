@@ -789,6 +789,7 @@ private fun DetailScreen(
         val seasonTitle = detail.seasons.firstOrNull { it.number == selectedSeason }?.name
             ?: selectedSeason?.let { "Temporada $it" }
         EpisodesFullScreen(
+            series = detail.item,
             seriesTitle = item.title,
             seasonTitle = seasonTitle,
             episodes = seasonEpisodes,
@@ -1377,6 +1378,7 @@ private fun CastPlaceholder() {
 
 @Composable
 private fun EpisodesFullScreen(
+    series: MediaItem,
     seriesTitle: String,
     seasonTitle: String?,
     episodes: List<MediaItem>,
@@ -1506,7 +1508,8 @@ private fun EpisodesFullScreen(
                         EpisodeListCard(
                             item = episode,
                             index = index,
-                            audios = episode.audios.ifEmpty { seriesAudios },
+                            series = series,
+                            seriesAudios = seriesAudios,
                             onClick = { onPlay(episode) }
                         )
                     }
@@ -1520,10 +1523,55 @@ private fun EpisodesFullScreen(
 private fun EpisodeListCard(
     item: MediaItem,
     index: Int,
-    audios: List<String>,
+    series: MediaItem,
+    seriesAudios: List<String>,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
+    val repository = remember { HomeRepository() }
+    val fallbackAudios = item.audios.ifEmpty { seriesAudios }
+    var resolvedAudios by remember(
+        item.id,
+        item.seasonNumber,
+        item.episodeNumber,
+        item.audiosChecked
+    ) { mutableStateOf<List<String>?>(null) }
+    var audioCheckFailed by remember(
+        item.id,
+        item.seasonNumber,
+        item.episodeNumber,
+        item.audiosChecked
+    ) { mutableStateOf(false) }
+    val needsAudioLookup = !item.audiosChecked &&
+        item.seasonNumber != null &&
+        item.episodeNumber != null
+    LaunchedEffect(
+        needsAudioLookup,
+        item.id,
+        item.seasonNumber,
+        item.episodeNumber,
+        item.audiosChecked
+    ) {
+        if (!needsAudioLookup) return@LaunchedEffect
+        val found = runCatching {
+            repository.loadEpisodeAudios(
+                series = series,
+                season = item.seasonNumber!!,
+                episode = item.episodeNumber!!
+            )
+        }.getOrNull()
+        if (!found.isNullOrEmpty()) {
+            resolvedAudios = found
+        } else {
+            audioCheckFailed = true
+        }
+    }
+    val shownAudios = when {
+        resolvedAudios != null -> resolvedAudios.orEmpty()
+        item.audiosChecked -> fallbackAudios
+        needsAudioLookup && !audioCheckFailed -> emptyList()
+        else -> fallbackAudios
+    }
     val shape = RoundedCornerShape(6.dp)
     var expanded by rememberSaveable(item.id, item.episodeCode) { mutableStateOf(false) }
     val enter = remember { Animatable(0f) }
@@ -1623,9 +1671,9 @@ private fun EpisodeListCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (audios.isNotEmpty()) {
+                if (shownAudios.isNotEmpty()) {
                     AudioPills(
-                        audios = audios,
+                        audios = shownAudios,
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }

@@ -35,6 +35,7 @@ data class XcreenItemDto(
     @SerializedName("episode_number") val episodeNumber: Int? = null,
     @SerializedName("still") val still: String? = null,
     @SerializedName("audios") val audios: List<String> = emptyList(),
+    @SerializedName("audios_checked") val audiosChecked: Boolean? = null,
     @SerializedName("available_at") val availableAt: String? = null,
     @SerializedName("content") val content: XcreenContentDto? = null
 )
@@ -303,6 +304,7 @@ fun XcreenItemDto.toMediaItem(fallbackKind: MediaKind): MediaItem? {
         seasonNumber = seasonNumber,
         episodeNumber = episodeNumber,
         audios = audios,
+        audiosChecked = audiosChecked == true,
         availableAt = if (episode != null) this.availableAt else null
     )
 }
@@ -342,6 +344,7 @@ interface XcreenApi {
         @Query("kind") kind: String? = null,
         @Query("season") season: Int? = null,
         @Query("light") light: Int? = null,
+        @Query("check_audio") checkAudio: Int? = null,
         @Query("noaudios") noaudios: Int? = null,
         @Query("tmdb") tmdb: String? = null
     ): XcreenDetailsResponse

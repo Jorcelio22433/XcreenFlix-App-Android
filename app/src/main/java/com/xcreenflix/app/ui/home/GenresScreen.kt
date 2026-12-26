@@ -21,17 +21,17 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -63,12 +63,22 @@ import com.xcreenflix.app.ui.components.ShimmerBox
 import com.xcreenflix.app.ui.theme.XfSurface
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import retrofit2.HttpException
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 
 data class GenresUiState(
     val items: List<GenreCard> = emptyList(),
     val loading: Boolean = true,
-    val error: Boolean = false
+    val error: Boolean = false,
+    val offline: Boolean = false
 )
+
+private const val GENRES_OFFLINE_MESSAGE =
+    "Verifique sua conexão com a internet e tente novamente. " +
+        "Se você acabou de trocar entre Wi-Fi e dados móveis, aguarde alguns segundos."
 
 @Composable
 fun GenresRoute(
@@ -80,7 +90,8 @@ fun GenresRoute(
     onSearchSubmit: (String) -> Unit,
     onHomeClick: () -> Unit,
     onGenreClick: (GenreCard) -> Unit,
-    onPedidosClick: () -> Unit
+    onPedidosClick: () -> Unit,
+    onHistoryClick: () -> Unit
 ) {
     BackHandler(enabled = searchActive) { onSearchClose() }
     BackHandler(enabled = !searchActive) { onHomeClick() }
@@ -91,14 +102,23 @@ fun GenresRoute(
 
     LaunchedEffect(retryToken) {
         val force = retryToken > 0
-        state = state.copy(loading = true, error = false)
+        val retryingWithoutContent = state.items.isEmpty() && state.error
+        state = state.copy(
+            loading = true,
+            error = retryingWithoutContent && state.error,
+            offline = retryingWithoutContent && state.offline
+        )
         try {
             val genres = repository.loadGenres(force = force)
             state = GenresUiState(items = genres, loading = false, error = false)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            state = state.copy(loading = false, error = true)
+            state = state.copy(
+                loading = false,
+                error = true,
+                offline = isOfflineError(e)
+            )
         }
     }
 
@@ -113,7 +133,8 @@ fun GenresRoute(
         onRefresh = { if (!state.loading) retryToken += 1 },
         onHomeClick = onHomeClick,
         onGenreClick = onGenreClick,
-        onPedidosClick = onPedidosClick
+        onPedidosClick = onPedidosClick,
+        onHistoryClick = onHistoryClick
     )
 }
 
@@ -129,7 +150,8 @@ private fun GenresScreen(
     onRefresh: () -> Unit,
     onHomeClick: () -> Unit,
     onGenreClick: (GenreCard) -> Unit,
-    onPedidosClick: () -> Unit
+    onPedidosClick: () -> Unit,
+    onHistoryClick: () -> Unit
 ) {
     val gridState = rememberLazyGridState()
     val seenSlugs = remember { mutableSetOf<String>() }
@@ -170,9 +192,9 @@ private fun GenresScreen(
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TopBarIcon(
-                            icon = Icons.Rounded.Refresh,
-                            description = "Atualizar",
-                            onClick = onRefresh
+                            icon = Icons.Rounded.History,
+                            description = "Histórico",
+                            onClick = onHistoryClick
                         )
                         TopBarIcon(
                             icon = Icons.Rounded.Search,
@@ -183,30 +205,26 @@ private fun GenresScreen(
                 }
             }
 
-            if (state.loading && state.items.isNotEmpty()) {
-                LinearProgressIndicator(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.dp),
-                    color = Color.White,
-                    trackColor = Color.Transparent
-                )
-            }
-
             when {
-                state.loading && state.items.isEmpty() -> {
-                    Box(
+                state.error && state.items.isEmpty() -> {
+                    ErrorState(
+                        title = if (state.offline) "Sem conexão" else "Não foi possível abrir os gêneros",
+                        message = if (state.offline) GENRES_OFFLINE_MESSAGE
+                        else "Ocorreu um erro ao carregar os gêneros. Tente novamente.",
+                        offline = state.offline,
+                        onRetry = onRefresh,
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        MorphingLoader()
-                    }
+                            .fillMaxWidth()
+                    )
                 }
 
-                state.error && state.items.isEmpty() -> {
-                    EpisodesAllError(onRetry = onRefresh)
+                state.loading && state.items.isEmpty() -> {
+                    GenreGridShimmer(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    )
                 }
 
                 !state.loading && !state.error && state.items.isEmpty() -> {
@@ -301,6 +319,42 @@ private fun GenresScreen(
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 92.dp, start = 20.dp, end = 20.dp)
         )
+    }
+}
+
+private fun isOfflineError(error: Exception): Boolean =
+    error is UnknownHostException ||
+        error is ConnectException ||
+        error is SocketTimeoutException ||
+        (error is IOException && error !is HttpException)
+
+@Composable
+private fun GenreGridShimmer(
+    modifier: Modifier = Modifier
+) {
+    val brush = rememberSoftShimmerBrush()
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        modifier = modifier,
+        contentPadding = PaddingValues(
+            start = 12.dp,
+            end = 12.dp,
+            top = 8.dp,
+            bottom = 176.dp
+        ),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        userScrollEnabled = false
+    ) {
+        items(8) {
+            SoftShimmerBlock(
+                brush = brush,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1.35f),
+                corner = 10.dp
+            )
+        }
     }
 }
 

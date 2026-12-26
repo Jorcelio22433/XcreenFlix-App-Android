@@ -266,7 +266,11 @@ fun HomeRoute(
                             title = genre.name
                         )
                     },
-                    onPedidosClick = { showPedidos = true }
+                    onPedidosClick = { showPedidos = true },
+                    onHistoryClick = {
+                        historyItems = HistoryStore.load(context)
+                        showHistory = true
+                    }
                 )
                 if (showPedidos) {
                     Box(
@@ -727,11 +731,12 @@ private fun HeroUnavailable(onRetry: () -> Unit) {
 }
 
 @Composable
-private fun ErrorState(
+internal fun ErrorState(
     title: String,
     message: String,
     offline: Boolean,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
     var retrying by remember { mutableStateOf(false) }
@@ -767,7 +772,7 @@ private fun ErrorState(
     }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .padding(start = 28.dp, end = 28.dp, bottom = 86.dp),
         verticalArrangement = Arrangement.Center,
