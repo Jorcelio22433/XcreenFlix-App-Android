@@ -170,14 +170,17 @@ fun HomeRoute(
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var showGenres by rememberSaveable { mutableStateOf(false) }
     var showPedidos by rememberSaveable { mutableStateOf(false) }
+    var returnToHistory by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     var historyItems by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     val allSection = allSectionId?.let { id -> homeSectionSpecs.firstOrNull { it.id == id } }
-    val openDetail: (MediaItem) -> Unit = { item ->
+    val openDetailFrom: (MediaItem, Boolean) -> Unit = { item, fromHistory ->
         HistoryStore.add(context, item)
         historyItems = HistoryStore.load(context)
+        returnToHistory = fromHistory
         detailItem = item
     }
+    val openDetail: (MediaItem) -> Unit = { item -> openDetailFrom(item, false) }
 
     LaunchedEffect(Unit) {
         runCatching { HomeRepository().loadGenres() }
@@ -193,7 +196,7 @@ fun HomeRoute(
                 onBack = { showHistory = false },
                 onItemClick = { item ->
                     showHistory = false
-                    openDetail(item)
+                    openDetailFrom(item, true)
                 },
                 onRemove = { item ->
                     HistoryStore.remove(context, item)
@@ -212,6 +215,11 @@ fun HomeRoute(
                 onBack = {
                     detailItem = null
                     recommendationsOverDetail = false
+                    if (returnToHistory) {
+                        returnToHistory = false
+                        historyItems = HistoryStore.load(context)
+                        showHistory = true
+                    }
                 },
                 onOpenDetail = { openDetail(it) },
                 onSeeAllRecommendations = { spec ->
