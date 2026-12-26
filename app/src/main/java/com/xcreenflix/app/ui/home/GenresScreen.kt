@@ -1,6 +1,12 @@
 package com.xcreenflix.app.ui.home
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -97,10 +104,19 @@ fun GenresRoute(
     BackHandler(enabled = !searchActive) { onHomeClick() }
 
     val repository = remember { HomeRepository() }
+    val cachedGenres = remember { repository.cachedGenres() }
     var retryToken by remember { mutableIntStateOf(0) }
-    var state by remember { mutableStateOf(GenresUiState()) }
+    var state by remember {
+        mutableStateOf(
+            GenresUiState(
+                items = cachedGenres,
+                loading = cachedGenres.isEmpty()
+            )
+        )
+    }
 
     LaunchedEffect(retryToken) {
+        if (retryToken == 0 && state.items.isNotEmpty()) return@LaunchedEffect
         val force = retryToken > 0
         val retryingWithoutContent = state.items.isEmpty() && state.error
         state = state.copy(
@@ -154,7 +170,6 @@ private fun GenresScreen(
     onHistoryClick: () -> Unit
 ) {
     val gridState = rememberLazyGridState()
-    val seenSlugs = remember { mutableSetOf<String>() }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -266,14 +281,11 @@ private fun GenresScreen(
                         itemsIndexed(
                             items = state.items,
                             key = { _, genre -> genre.slug }
-                        ) { index, genre ->
-                            val animate = remember { seenSlugs.add(genre.slug) }
-                            CardEntrance(index = index, animate = animate) {
-                                GenreGridCard(
-                                    genre = genre,
-                                    onClick = { onGenreClick(genre) }
-                                )
-                            }
+                        ) { _, genre ->
+                            GenreGridCard(
+                                genre = genre,
+                                onClick = { onGenreClick(genre) }
+                            )
                         }
                     }
                 }
@@ -329,10 +341,34 @@ private fun isOfflineError(error: Exception): Boolean =
         (error is IOException && error !is HttpException)
 
 @Composable
+private fun rememberGenreShimmerBrush(): Brush {
+    val transition = rememberInfiniteTransition(label = "genre-shimmer")
+    val x by transition.animateFloat(
+        initialValue = -520f,
+        targetValue = 1320f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1300, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "genre-shimmer-x"
+    )
+    return Brush.linearGradient(
+        colors = listOf(
+            Color(0xFF16161A),
+            Color(0xFF34343C),
+            Color(0xFF16161A)
+        ),
+        start = Offset(x, 0f),
+        end = Offset(x + 480f, 240f)
+    )
+}
+
+@Composable
 private fun GenreGridShimmer(
     modifier: Modifier = Modifier
 ) {
-    val brush = rememberSoftShimmerBrush()
+    val brush = rememberGenreShimmerBrush()
+    val shape = RoundedCornerShape(10.dp)
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         modifier = modifier,
@@ -347,12 +383,13 @@ private fun GenreGridShimmer(
         userScrollEnabled = false
     ) {
         items(8) {
-            SoftShimmerBlock(
-                brush = brush,
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(1.35f),
-                corner = 10.dp
+                    .aspectRatio(1.35f)
+                    .clip(shape)
+                    .background(brush)
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
             )
         }
     }

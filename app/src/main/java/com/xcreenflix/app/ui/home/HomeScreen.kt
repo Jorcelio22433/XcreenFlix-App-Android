@@ -135,6 +135,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.xcreenflix.app.data.HistoryStore
+import com.xcreenflix.app.data.HomeRepository
 import com.xcreenflix.app.data.HomeSectionSpec
 import com.xcreenflix.app.data.MediaItem
 import com.xcreenflix.app.data.homeSectionSpecs
@@ -175,6 +176,10 @@ fun HomeRoute(
         HistoryStore.add(context, item)
         historyItems = HistoryStore.load(context)
         detailItem = item
+    }
+
+    LaunchedEffect(Unit) {
+        runCatching { HomeRepository().loadGenres() }
     }
 
     when {

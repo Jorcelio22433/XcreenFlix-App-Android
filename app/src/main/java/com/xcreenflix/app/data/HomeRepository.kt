@@ -3,6 +3,8 @@ package com.xcreenflix.app.data
 import android.net.Uri
 import com.xcreenflix.app.BuildConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -47,6 +49,8 @@ private object GenreCatalogCache {
     var items: List<GenreCard>? = null
 }
 
+private val genreLoadMutex = Mutex()
+
 private object EpisodeAudioCache {
     val values = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
 }
@@ -83,35 +87,42 @@ class HomeRepository(
         return withBackdrop.take(6)
     }
 
+    fun cachedGenres(): List<GenreCard> = GenreCatalogCache.items.orEmpty()
+
     suspend fun loadGenres(force: Boolean = false): List<GenreCard> {
         if (!force) {
             GenreCatalogCache.items?.takeIf { it.isNotEmpty() }?.let { return it }
         }
-        val response = xcreenApi.genres()
-        val backdrops = response.cards.orEmpty().mapNotNull { card ->
-            val slug = card.href
-                ?.let { href -> runCatching { Uri.parse(href).getQueryParameter("genre") }.getOrNull() }
-                ?.takeIf { it.isNotBlank() }
-                ?: return@mapNotNull null
-            val backdrop = card.backdrop?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            slug to backdrop
-        }.toMap()
-        val items = response.genres.orEmpty()
-            .mapNotNull { genre ->
-                val slug = genre.slug?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                val name = genre.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                GenreCard(
-                    slug = slug,
-                    name = name,
-                    backdropUrl = backdrops[slug]
-                )
+        return genreLoadMutex.withLock {
+            if (!force) {
+                GenreCatalogCache.items?.takeIf { it.isNotEmpty() }?.let { return@withLock it }
             }
-            .distinctBy { it.slug }
-            .take(14)
-        if (items.isNotEmpty()) {
-            GenreCatalogCache.items = items
+            val response = xcreenApi.genres()
+            val backdrops = response.cards.orEmpty().mapNotNull { card ->
+                val slug = card.href
+                    ?.let { href -> runCatching { Uri.parse(href).getQueryParameter("genre") }.getOrNull() }
+                    ?.takeIf { it.isNotBlank() }
+                    ?: return@mapNotNull null
+                val backdrop = card.backdrop?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                slug to backdrop
+            }.toMap()
+            val items = response.genres.orEmpty()
+                .mapNotNull { genre ->
+                    val slug = genre.slug?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val name = genre.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    GenreCard(
+                        slug = slug,
+                        name = name,
+                        backdropUrl = backdrops[slug]
+                    )
+                }
+                .distinctBy { it.slug }
+                .take(14)
+            if (items.isNotEmpty()) {
+                GenreCatalogCache.items = items
+            }
+            items
         }
-        return items
     }
 
     suspend fun loadSection(spec: HomeSectionSpec): List<MediaItem> {
@@ -417,7 +428,6 @@ class HomeRepository(
                     slug = slug,
                     kind = if (item.kind == MediaKind.MOVIE) "movie" else kind,
                     season = season,
-                    checkAudio = 1,
                     tmdb = tmdbId
                 )
                 if (response.item != null) return response
@@ -439,7 +449,6 @@ class HomeRepository(
                     slug = attemptSlug,
                     kind = attemptKind,
                     season = season,
-                    checkAudio = 1,
                     light = attemptLight
                 )
                 if (response.item != null) return response
@@ -460,7 +469,6 @@ class HomeRepository(
             slug = slug,
             kind = if (item.tmdbId != null && item.kind == MediaKind.MOVIE) "movie" else detailsKindQuery(item.kind),
             season = season,
-            checkAudio = 1,
             tmdb = item.tmdbId
         )
         return response.episodes.orEmpty()

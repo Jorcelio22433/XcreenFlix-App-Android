@@ -1536,12 +1536,6 @@ private fun EpisodeListCard(
         item.episodeNumber,
         item.audiosChecked
     ) { mutableStateOf<List<String>?>(null) }
-    var audioCheckFailed by remember(
-        item.id,
-        item.seasonNumber,
-        item.episodeNumber,
-        item.audiosChecked
-    ) { mutableStateOf(false) }
     val needsAudioLookup = !item.audiosChecked &&
         item.seasonNumber != null &&
         item.episodeNumber != null
@@ -1562,16 +1556,9 @@ private fun EpisodeListCard(
         }.getOrNull()
         if (!found.isNullOrEmpty()) {
             resolvedAudios = found
-        } else {
-            audioCheckFailed = true
         }
     }
-    val shownAudios = when {
-        resolvedAudios != null -> resolvedAudios.orEmpty()
-        item.audiosChecked -> fallbackAudios
-        needsAudioLookup && !audioCheckFailed -> emptyList()
-        else -> fallbackAudios
-    }
+    val shownAudios = resolvedAudios ?: fallbackAudios
     val shape = RoundedCornerShape(6.dp)
     var expanded by rememberSaveable(item.id, item.episodeCode) { mutableStateOf(false) }
     val enter = remember { Animatable(0f) }
