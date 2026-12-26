@@ -475,9 +475,9 @@ private fun JogosMatchCard(match: JogosMatch, onClick: () -> Unit) {
             )
             Spacer(Modifier.width(8.dp))
             val hs = match.homeScore
-            val as = match.awayScore
+            val asScore = match.awayScore
             Text(
-                if (hs != null || as != null) "${hs ?: 0} - ${as ?: 0}" else match.dateLabel().ifBlank { "-" },
+                if (hs != null || asScore != null) "${hs ?: 0} - ${asScore ?: 0}" else match.dateLabel().ifBlank { "-" },
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp
@@ -560,9 +560,9 @@ private fun JogosDetailScreen(
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     val hs = match.homeScore
-                    val as = match.awayScore
+                    val asScore = match.awayScore
                     Text(
-                        if (hs != null || as != null) "${hs ?: 0} - ${as ?: 0}" else "vs",
+                        if (hs != null || asScore != null) "${hs ?: 0} - ${asScore ?: 0}" else "vs",
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         fontSize = 26.sp
@@ -923,9 +923,9 @@ private fun JogosHistoryRow(match: JogosMatch) {
             Text(match.dateLabel(), color = Color(0xFF71717A), fontSize = 10.sp)
         }
         val hs = match.homeScore
-        val as = match.awayScore
+        val asScore = match.awayScore
         Text(
-            if (hs != null || as != null) "${hs ?: 0} - ${as ?: 0}" else "-",
+            if (hs != null || asScore != null) "${hs ?: 0} - ${asScore ?: 0}" else "-",
             color = Color.White,
             fontWeight = FontWeight.Bold,
             fontSize = 13.sp,
