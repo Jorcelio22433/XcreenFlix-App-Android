@@ -96,7 +96,6 @@ fun GenresRoute(
     onSearchClose: () -> Unit,
     onSearchSubmit: (String) -> Unit,
     onHomeClick: () -> Unit,
-    onJogosClick: () -> Unit,
     onGenreClick: (GenreCard) -> Unit,
     onPedidosClick: () -> Unit,
     onHistoryClick: () -> Unit
@@ -149,7 +148,6 @@ fun GenresRoute(
         onSearchSubmit = onSearchSubmit,
         onRefresh = { if (!state.loading) retryToken += 1 },
         onHomeClick = onHomeClick,
-        onJogosClick = onJogosClick,
         onGenreClick = onGenreClick,
         onPedidosClick = onPedidosClick,
         onHistoryClick = onHistoryClick
@@ -167,7 +165,6 @@ private fun GenresScreen(
     onSearchSubmit: (String) -> Unit,
     onRefresh: () -> Unit,
     onHomeClick: () -> Unit,
-    onJogosClick: () -> Unit,
     onGenreClick: (GenreCard) -> Unit,
     onPedidosClick: () -> Unit,
     onHistoryClick: () -> Unit
@@ -312,8 +309,7 @@ private fun GenresScreen(
                 when (index) {
                     0 -> onHomeClick()
                     1 -> {}
-                    2 -> onJogosClick()
-                    3 -> showSoon("Downloads na próxima etapa.")
+                    2 -> showSoon("Downloads na próxima etapa.")
                     else -> showSoon("Conta na próxima etapa.")
                 }
             }
