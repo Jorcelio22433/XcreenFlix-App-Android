@@ -1322,8 +1322,11 @@ private fun CastCard(
         ) {
             val profile = member.profilePath
             val photoUrl = profile?.takeIf { it.isNotBlank() }?.let { value ->
-                if (value.startsWith("http://") || value.startsWith("https://")) value
-                else "https://image.tmdb.org/t/p/w185$value"
+                if (value.startsWith("http://") || value.startsWith("https://")) {
+                    value.replace(Regex("(image\\.tmdb\\.org/t/p/)[^/]+/"), "$1w342/")
+                } else {
+                    "https://image.tmdb.org/t/p/w342$value"
+                }
             }
             if (photoUrl != null) {
                 SubcomposeAsyncImage(

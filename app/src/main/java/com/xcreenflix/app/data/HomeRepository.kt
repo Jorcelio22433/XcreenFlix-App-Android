@@ -437,8 +437,8 @@ class HomeRepository(
             }
         }
         val attempts = listOf(
-            Triple(slug, kind, 1),
             Triple(slug, kind, null),
+            Triple(slug, kind, 1),
             Triple(slug, null, null),
             Triple(item.id.toString(), kind, null)
         ).distinct()
@@ -526,8 +526,9 @@ class HomeRepository(
             .trim('-')
     }
 
-    private fun detailsKindQuery(kind: MediaKind): String? = when (kind) {
-        MediaKind.MOVIE -> null
+    private fun detailsKindQuery(kind: MediaKind): String = when (kind) {
+        MediaKind.MOVIE -> "movie"
+        MediaKind.TOKUSATSU -> "series"
         else -> kind.name.lowercase()
     }
 }
