@@ -711,6 +711,7 @@ private fun DetailScreen(
             } else {
                 DetailPillButton(
                     text = "Assistir",
+                    showPlayIcon = false,
                     modifier = Modifier.weight(1f),
                     onClick = { onPlayClick(null) }
                 )
@@ -718,9 +719,11 @@ private fun DetailScreen(
 
             // download só em filmes; séries baixam por episódio
             if (detail.seasons.isEmpty() && detail.episodes.isEmpty()) {
-                DetailCircleAction(
-                    icon = Icons.Rounded.Download,
-                    description = "Descarregar",
+                DetailPillButton(
+                    text = "Baixar",
+                    leadingIcon = Icons.Rounded.Download,
+                    showPlayIcon = false,
+                    modifier = Modifier.weight(1f),
                     onClick = {
                         Toast.makeText(context, "Download em breve.", Toast.LENGTH_SHORT).show()
                     }
@@ -835,7 +838,8 @@ private fun DetailPillButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    showPlayIcon: Boolean = true
+    showPlayIcon: Boolean = false,
+    leadingIcon: ImageVector? = null
 ) {
     val shape = RoundedCornerShape(50)
     Row(
@@ -849,6 +853,15 @@ private fun DetailPillButton(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
+        leadingIcon?.let { icon ->
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+        }
         Text(
             text = text,
             style = MaterialTheme.typography.titleSmall.copy(
