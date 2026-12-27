@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Send
@@ -68,15 +70,26 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.xcreenflix.app.R
 import com.xcreenflix.app.data.HomeRepository
 import com.xcreenflix.app.data.MediaItem
 import com.xcreenflix.app.data.PlaySource
 import com.xcreenflix.app.ui.components.openTelegramSupport
+import com.xcreenflix.app.ui.theme.XfGold
+import com.xcreenflix.app.ui.theme.XfOnGold
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 data class PlaybackRequest(
+    val item: MediaItem,
+    val season: Int? = null,
+    val episode: Int? = null,
+    val displayTitle: String = item.title
+)
+
+data class DownloadRequest(
     val item: MediaItem,
     val season: Int? = null,
     val episode: Int? = null,
@@ -172,6 +185,109 @@ fun PlaybackHost(
             },
             onTelegram = { openTelegramSupport(context) },
             onDismiss = onClose
+        )
+    }
+}
+
+@Composable
+fun DownloadHost(
+    request: DownloadRequest?,
+    onClose: () -> Unit
+) {
+    val activeRequest = request ?: return
+    val context = LocalContext.current
+    val repository = remember { HomeRepository() }
+    var loading by remember(request) { mutableStateOf(true) }
+    var error by remember(request) { mutableStateOf(false) }
+    var sources by remember(request) { mutableStateOf<List<PlaySource>>(emptyList()) }
+    var retryToken by remember(request) { mutableIntStateOf(0) }
+    var selectedApp by remember(request) { mutableStateOf<DownloadApp?>(null) }
+    var missingApp by remember(request) { mutableStateOf<DownloadApp?>(null) }
+
+    LaunchedEffect(request, retryToken) {
+        val current = request ?: return@LaunchedEffect
+        loading = true
+        error = false
+        sources = emptyList()
+        try {
+            val loaded = repository.loadSources(
+                item = current.item,
+                season = current.season,
+                episode = current.episode
+            )
+            if (loaded.isEmpty()) {
+                error = true
+            } else {
+                sources = loaded
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = true
+        } finally {
+            loading = false
+        }
+    }
+
+    when (val app = selectedApp) {
+        null -> if (sources.isNotEmpty()) {
+            DownloadAppChoiceSheet(
+                title = activeRequest.displayTitle,
+                onDismiss = onClose,
+                onAdm = { selectedApp = DownloadApp.ADM },
+                onOneDm = { selectedApp = DownloadApp.ONE_DM }
+            )
+        } else {
+            VideoLinkStatusSheet(
+                title = activeRequest.displayTitle,
+                loading = loading,
+                error = error,
+                onRetry = {
+                    loading = true
+                    error = false
+                    retryToken += 1
+                },
+                onTelegram = { openTelegramSupport(context) },
+                onDismiss = onClose
+            )
+        }
+
+        else -> if (sources.isNotEmpty()) {
+            ServerChoiceSheet(
+                title = activeRequest.displayTitle,
+                sources = sources,
+                note = "Escolhe o servidor e o download abre no ${app.label}.",
+                onDismiss = onClose,
+                onBack = { selectedApp = null },
+                onSelect = { source ->
+                    if (launchDownloadApp(context, app, source, activeRequest.displayTitle)) {
+                        onClose()
+                    } else {
+                        missingApp = app
+                    }
+                }
+            )
+        } else {
+            VideoLinkStatusSheet(
+                title = activeRequest.displayTitle,
+                loading = loading,
+                error = error,
+                onRetry = {
+                    loading = true
+                    error = false
+                    retryToken += 1
+                },
+                onTelegram = { openTelegramSupport(context) },
+                onDismiss = onClose
+            )
+        }
+    }
+
+    missingApp?.let { app ->
+        AppRequiredDialog(
+            app = app,
+            onDismiss = { missingApp = null },
+            onInstall = { openPlayStore(context, app) }
         )
     }
 }
@@ -307,6 +423,39 @@ private fun SupportPillButton(
 
 private enum class PlayerType { INTERNAL, VLC }
 
+private enum class DownloadApp(
+    val label: String,
+    val storeId: String,
+    val packages: List<String>,
+    val filenameExtra: String,
+    val description: String,
+    val iconRes: Int
+) {
+    ADM(
+        label = "ADM",
+        storeId = "com.dv.adm",
+        packages = listOf("com.dv.adm"),
+        filenameExtra = "com.android.extra.filename",
+        description = "um gestor de downloads gratuito para Android, com várias ligações em paralelo e retoma",
+        iconRes = R.drawable.adm_icon
+    ),
+    ONE_DM(
+        label = "1DM",
+        storeId = "idm.internet.download.manager",
+        packages = listOf(
+            "idm.internet.download.manager.plus",
+            "idm.internet.download.manager",
+            "idm.internet.download.manager.adm.lite"
+        ),
+        filenameExtra = "extra_filename",
+        description = "um gestor de downloads gratuito para Android, rápido e com retoma",
+        iconRes = R.drawable.one_dm_icon
+    )
+}
+
+private const val PLAYER_SERVER_NOTE =
+    "Se tiver algum problema com o áudio, como falta de áudio, áudio dessincronizado ou algo semelhante, tente usar um dos players externos."
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ServerChoiceSheet(
@@ -314,7 +463,8 @@ private fun ServerChoiceSheet(
     sources: List<PlaySource>,
     onDismiss: () -> Unit,
     onBack: () -> Unit,
-    onSelect: (PlaySource) -> Unit
+    onSelect: (PlaySource) -> Unit,
+    note: String = PLAYER_SERVER_NOTE
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -392,7 +542,7 @@ private fun ServerChoiceSheet(
                 }
                 item {
                     Text(
-                        text = "Se tiver algum problema com o áudio, como falta de áudio, áudio dessincronizado ou algo semelhante, tente usar um dos players externos.",
+                        text = note,
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontSize = 11.5.sp,
                             lineHeight = 15.sp
@@ -482,6 +632,332 @@ private fun serverBadge(source: PlaySource): String? {
         normalized.startsWith("dub") -> "DUB"
         normalized.startsWith("leg") || normalized.startsWith("sub") -> "LEG"
         else -> raw.trim().uppercase()
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DownloadAppChoiceSheet(
+    title: String,
+    onDismiss: () -> Unit,
+    onAdm: () -> Unit,
+    onOneDm: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Color(0xFF17171A),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = null,
+        scrimColor = Color.Black.copy(alpha = 0.55f)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+                .padding(top = 14.dp, bottom = 18.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 18.sp
+                ),
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(18.dp))
+            PlayerOptionRow(
+                label = "ADM",
+                index = 0,
+                icon = { DownloadOptionIcon(DownloadApp.ADM) },
+                onClick = onAdm
+            )
+            Spacer(Modifier.height(10.dp))
+            PlayerOptionRow(
+                label = "1DM",
+                index = 1,
+                icon = { DownloadOptionIcon(DownloadApp.ONE_DM) },
+                onClick = onOneDm
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = "Escolhe o app de downloads. Se ele não estiver instalado, mostramos como instalar.",
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp
+                ),
+                color = Color.White.copy(alpha = 0.62f),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun DownloadOptionIcon(app: DownloadApp) {
+    Image(
+        painter = painterResource(app.iconRes),
+        contentDescription = app.label,
+        modifier = Modifier
+            .size(34.dp)
+            .clip(RoundedCornerShape(9.dp))
+    )
+}
+
+@Composable
+private fun AppRequiredDialog(
+    app: DownloadApp,
+    onDismiss: () -> Unit,
+    onInstall: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.72f))
+                .padding(horizontal = 18.dp, vertical = 24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .widthIn(max = 430.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(Color(0xFF0B0B0D))
+                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(30.dp))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 26.dp, bottom = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier.size(108.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.radialGradient(
+                                        listOf(
+                                            XfGold.copy(alpha = 0.26f),
+                                            Color.Transparent
+                                        )
+                                    )
+                                )
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(88.dp)
+                                .clip(CircleShape)
+                                .border(1.dp, XfGold.copy(alpha = 0.38f), CircleShape)
+                        )
+                        Image(
+                            painter = painterResource(app.iconRes),
+                            contentDescription = app.label,
+                            modifier = Modifier
+                                .size(62.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(XfGold.copy(alpha = 0.10f))
+                            .border(1.dp, XfGold.copy(alpha = 0.42f), CircleShape)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(XfGold)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "APP NECESSÁRIO",
+                            color = XfGold,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.8.sp
+                        )
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "Usa o ",
+                            color = Color.White,
+                            fontSize = 27.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = app.label,
+                            color = XfGold,
+                            fontSize = 27.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "O XcreenFlix faz os downloads no ${app.label}, ${app.description}.",
+                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+                        color = Color.White.copy(alpha = 0.70f),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White.copy(alpha = 0.045f))
+                            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Estado: ",
+                            color = Color.White.copy(alpha = 0.65f),
+                            fontSize = 13.sp
+                        )
+                        Text(
+                            text = "${app.label} não encontrado",
+                            color = Color(0xFFFF8A8F),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(
+                                        Color(0xFFF8C660),
+                                        XfGold,
+                                        Color(0xFFE8962A)
+                                    )
+                                )
+                            )
+                            .clickable(onClick = onInstall),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Download,
+                            contentDescription = null,
+                            tint = XfOnGold,
+                            modifier = Modifier.size(21.dp)
+                        )
+                        Spacer(Modifier.width(9.dp))
+                        Text(
+                            text = "Instalar o ${app.label}",
+                            color = XfOnGold,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.White.copy(alpha = 0.035f))
+                            .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(16.dp))
+                    ) {
+                        AppRequiredStep("1", "Instala o ${app.label} pela Play Store")
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(Color.White.copy(alpha = 0.07f))
+                        )
+                        AppRequiredStep("2", "Volta aqui e toca no servidor novamente")
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(Color.White.copy(alpha = 0.07f))
+                        )
+                        AppRequiredStep("3", "O download começa no ${app.label}")
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = "XcreenFlix · Downloads pelo ${app.label}",
+                        color = Color.White.copy(alpha = 0.45f),
+                        fontSize = 12.sp
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(12.dp)
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Fechar",
+                        tint = Color.White.copy(alpha = 0.90f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppRequiredStep(number: String, text: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(XfGold.copy(alpha = 0.12f))
+                .border(1.dp, XfGold.copy(alpha = 0.38f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = number,
+                color = XfGold,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = text,
+            color = Color.White.copy(alpha = 0.78f),
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 
@@ -697,6 +1173,55 @@ private fun InternalPlayerScreen(
                 tint = Color.White,
                 modifier = Modifier.size(24.dp)
             )
+        }
+    }
+}
+
+private fun launchDownloadApp(
+    context: Context,
+    app: DownloadApp,
+    source: PlaySource,
+    title: String
+): Boolean {
+    val uri = Uri.parse(source.url)
+    for (pkg in app.packages) {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setData(uri)
+            setPackage(pkg)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            putExtra("secure_uri", true)
+            putExtra(app.filenameExtra, title)
+            putExtra("title", title)
+        }
+        try {
+            context.startActivity(intent)
+            return true
+        } catch (_: Exception) {
+        }
+    }
+    return false
+}
+
+private fun openPlayStore(context: Context, app: DownloadApp) {
+    val market = Intent(
+        Intent.ACTION_VIEW,
+        Uri.parse("market://details?id=${app.storeId}")
+    ).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    try {
+        context.startActivity(market)
+    } catch (_: Exception) {
+        val web = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("https://play.google.com/store/apps/details?id=${app.storeId}")
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            context.startActivity(web)
+        } catch (_: Exception) {
+            Toast.makeText(context, "Não foi possível abrir a Play Store.", Toast.LENGTH_SHORT).show()
         }
     }
 }

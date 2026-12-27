@@ -151,6 +151,7 @@ fun DetailRoute(
     var seasonError by remember(item.id) { mutableStateOf(false) }
     var seasonRetryToken by remember(item.id) { mutableIntStateOf(0) }
     var playbackRequest by remember(item.id) { mutableStateOf<PlaybackRequest?>(null) }
+    var downloadRequest by remember(item.id) { mutableStateOf<DownloadRequest?>(null) }
 
     LaunchedEffect(item.id, item.slug, retryToken) {
         loading = true
@@ -218,6 +219,24 @@ fun DetailRoute(
     when {
         detail != null -> {
             val loaded = detail!!
+            fun buildRequest(episode: MediaItem?): PlaybackRequest {
+                val target = loaded.item
+                val isSeries = episode != null || loaded.seasons.isNotEmpty() || loaded.episodes.isNotEmpty()
+                val seasonNumber = episode?.seasonNumber ?: if (isSeries) selectedSeason else null
+                val episodeNumber = episode?.episodeNumber
+                val displayTitle = if (episode != null && episodeNumber != null) {
+                    if (seasonNumber != null) "${seasonNumber}T Episódio $episodeNumber"
+                    else "Episódio $episodeNumber"
+                } else {
+                    target.title
+                }
+                return PlaybackRequest(
+                    item = target,
+                    season = seasonNumber,
+                    episode = episodeNumber,
+                    displayTitle = displayTitle
+                )
+            }
             Box(modifier = Modifier.fillMaxSize()) {
                 DetailScreen(
                     detail = loaded,
@@ -227,6 +246,7 @@ fun DetailRoute(
                     seasonLoading = seasonLoading,
                     seasonError = seasonError,
                     playbackActive = playbackRequest != null,
+                    downloadActive = downloadRequest != null,
                     onSelectSeason = { number ->
                         val changed = selectedSeason != number
                         selectedSeason = number
@@ -260,21 +280,15 @@ fun DetailRoute(
                     },
                     onBack = onBack,
                     onPlayClick = { episode ->
-                        val target = loaded.item
-                        val isSeries = episode != null || loaded.seasons.isNotEmpty() || loaded.episodes.isNotEmpty()
-                        val seasonNumber = episode?.seasonNumber ?: if (isSeries) selectedSeason else null
-                        val episodeNumber = episode?.episodeNumber
-                        val displayTitle = if (episode != null && episodeNumber != null) {
-                            if (seasonNumber != null) "${seasonNumber}T Episódio $episodeNumber"
-                            else "Episódio $episodeNumber"
-                        } else {
-                            target.title
-                        }
-                        playbackRequest = PlaybackRequest(
-                            item = target,
-                            season = seasonNumber,
-                            episode = episodeNumber,
-                            displayTitle = displayTitle
+                        playbackRequest = buildRequest(episode)
+                    },
+                    onDownloadClick = { episode ->
+                        val request = buildRequest(episode)
+                        downloadRequest = DownloadRequest(
+                            item = request.item,
+                            season = request.season,
+                            episode = request.episode,
+                            displayTitle = request.displayTitle
                         )
                     },
                     onRefresh = {
@@ -295,6 +309,10 @@ fun DetailRoute(
                 PlaybackHost(
                     request = playbackRequest,
                     onClose = { playbackRequest = null }
+                )
+                DownloadHost(
+                    request = downloadRequest,
+                    onClose = { downloadRequest = null }
                 )
             }
         }
@@ -483,18 +501,19 @@ private fun DetailScreen(
     seasonEpisodes: List<MediaItem>,
     seasonLoading: Boolean,
     playbackActive: Boolean,
+    downloadActive: Boolean,
     seasonError: Boolean,
     onSelectSeason: (Int) -> Unit,
     onRequestEpisodes: () -> Unit,
     onRetrySeason: () -> Unit,
     onBack: () -> Unit,
     onPlayClick: (MediaItem?) -> Unit,
+    onDownloadClick: (MediaItem?) -> Unit,
     onRefresh: suspend () -> Unit = {},
     onItemClick: (MediaItem) -> Unit = {},
     onSeeAllRecommendations: () -> Unit = {}
 ) {
     val item = detail.item
-    val context = LocalContext.current
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -557,7 +576,7 @@ private fun DetailScreen(
     LaunchedEffect(selectedSeason) {
         episodesListState.scrollToItem(0)
     }
-    BackHandler(enabled = showEpisodes && !playbackActive) {
+    BackHandler(enabled = showEpisodes && !playbackActive && !downloadActive) {
         showEpisodes = false
     }
     var isFavorite by remember(item.id) { mutableStateOf(false) }
@@ -724,9 +743,7 @@ private fun DetailScreen(
                     leadingIcon = Icons.Rounded.Download,
                     showPlayIcon = false,
                     modifier = Modifier.weight(1f),
-                    onClick = {
-                        Toast.makeText(context, "Download em breve.", Toast.LENGTH_SHORT).show()
-                    }
+                    onClick = { onDownloadClick(null) }
                 )
             }
         }
@@ -750,7 +767,7 @@ private fun DetailScreen(
         }
     }
 
-    if (showSeasons && !playbackActive) {
+    if (showSeasons && !playbackActive && !downloadActive) {
         ModalBottomSheet(
             onDismissRequest = { showSeasons = false },
             containerColor = Color(0xFF141417)
@@ -802,7 +819,8 @@ private fun DetailScreen(
             listState = episodesListState,
             onBack = { showEpisodes = false },
             onRetry = onRetrySeason,
-            onPlay = { episode -> onPlayClick(episode) }
+            onPlay = { episode -> onPlayClick(episode) },
+            onDownload = { episode -> onDownloadClick(episode) }
         )
     }
 }
@@ -1430,7 +1448,8 @@ private fun EpisodesFullScreen(
     listState: LazyListState,
     onBack: () -> Unit,
     onRetry: () -> Unit,
-    onPlay: (MediaItem) -> Unit
+    onPlay: (MediaItem) -> Unit,
+    onDownload: (MediaItem) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -1552,7 +1571,8 @@ private fun EpisodesFullScreen(
                             index = index,
                             series = series,
                             seriesAudios = seriesAudios,
-                            onClick = { onPlay(episode) }
+                            onClick = { onPlay(episode) },
+                            onDownload = { onDownload(episode) }
                         )
                     }
                 }
@@ -1567,7 +1587,8 @@ private fun EpisodeListCard(
     index: Int,
     series: MediaItem,
     seriesAudios: List<String>,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onDownload: () -> Unit
 ) {
     val context = LocalContext.current
     val repository = remember { HomeRepository() }
@@ -1717,9 +1738,7 @@ private fun EpisodeListCard(
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.06f))
                         .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
-                        .clickable {
-                            Toast.makeText(context, "Download em breve.", Toast.LENGTH_SHORT).show()
-                        },
+                        .clickable(onClick = onDownload),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
