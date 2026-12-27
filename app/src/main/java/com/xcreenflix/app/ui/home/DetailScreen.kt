@@ -43,7 +43,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ExperimentalMaterial3Api
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -759,7 +758,6 @@ private fun DetailScreen(
                 onRetry = { personRetry += 1 },
                 onClose = { selectedPerson = null },
                 onItemClick = { media ->
-                    selectedPerson = null
                     onItemClick(media)
                 },
                 modifier = Modifier.fillMaxSize()
@@ -1754,14 +1752,12 @@ private fun EpisodeListCard(
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.06f))
                         .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
-                        .clickable {
-                            Toast.makeText(context, "Espelhar em breve.", Toast.LENGTH_SHORT).show()
-                        },
+                        .clickable(onClick = onClick),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Cast,
-                        contentDescription = "Espelhar",
+                        contentDescription = "Web Cast",
                         tint = Color.White,
                         modifier = Modifier.size(18.dp)
                     )

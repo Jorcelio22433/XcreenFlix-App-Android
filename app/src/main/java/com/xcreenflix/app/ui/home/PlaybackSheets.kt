@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -70,8 +69,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.xcreenflix.app.R
 import com.xcreenflix.app.data.HomeRepository
 import com.xcreenflix.app.data.MediaItem
@@ -110,6 +107,7 @@ fun PlaybackHost(
     var retryToken by remember(request) { mutableIntStateOf(0) }
     var playingSource by remember(request) { mutableStateOf<PlaySource?>(null) }
     var selectedPlayer by remember(request) { mutableStateOf<PlayerType?>(null) }
+    var missingApp by remember(request) { mutableStateOf<DownloadApp?>(null) }
 
     LaunchedEffect(request, retryToken) {
         val current = request ?: return@LaunchedEffect
@@ -155,23 +153,48 @@ fun PlaybackHost(
                 title = activeRequest.displayTitle,
                 onDismiss = onClose,
                 onInternal = { selectedPlayer = PlayerType.INTERNAL },
-                onVlc = { selectedPlayer = PlayerType.VLC }
+                onVlc = { selectedPlayer = PlayerType.VLC },
+                onWebCast = { selectedPlayer = PlayerType.WEB_CAST }
             )
-            else -> ServerChoiceSheet(
-                title = activeRequest.displayTitle,
-                sources = sources,
-                onDismiss = onClose,
-                onBack = { selectedPlayer = null },
-                onSelect = { source ->
-                    if (selectedPlayer == PlayerType.VLC) {
-                        if (launchVlc(context, source, activeRequest.displayTitle)) {
-                            onClose()
-                        }
-                    } else {
-                        playingSource = source
+            else -> {
+                val isExternal = selectedPlayer == PlayerType.VLC || selectedPlayer == PlayerType.WEB_CAST
+                val externalSources = remember(sources, request) {
+                    sources.filter {
+                        it.format?.equals("iframe", ignoreCase = true) != true &&
+                            !(it.externalUrl ?: it.url).isNullOrBlank()
                     }
                 }
-            )
+                ServerChoiceSheet(
+                    title = activeRequest.displayTitle,
+                    sources = if (isExternal) externalSources else sources,
+                    emptyMessage = when (selectedPlayer) {
+                        PlayerType.VLC -> "Nenhum servidor disponível para o VLC."
+                        PlayerType.WEB_CAST -> "Nenhum servidor disponível para o Web Cast."
+                        else -> null
+                    },
+                    onDismiss = onClose,
+                    onBack = { selectedPlayer = null },
+                    onSelect = { source ->
+                        when (selectedPlayer) {
+                            PlayerType.VLC -> {
+                                if (launchVlc(context, source, externalTitle(activeRequest))) {
+                                    onClose()
+                                } else {
+                                    missingApp = DownloadApp.VLC
+                                }
+                            }
+                            PlayerType.WEB_CAST -> {
+                                if (launchWebCast(context, source, externalTitle(activeRequest))) {
+                                    onClose()
+                                } else {
+                                    missingApp = DownloadApp.WEB_CAST
+                                }
+                            }
+                            else -> playingSource = source
+                        }
+                    }
+                )
+            }
         }
     } else {
         VideoLinkStatusSheet(
@@ -185,6 +208,15 @@ fun PlaybackHost(
             },
             onTelegram = { openTelegramSupport(context) },
             onDismiss = onClose
+        )
+    }
+
+    missingApp?.let { app ->
+        AppRequiredDialog(
+            app = app,
+            onDismiss = { missingApp = null },
+            onInstall = { openPlayStore(context, app) },
+            onTelegram = { openTelegramSupport(context) }
         )
     }
 }
@@ -287,7 +319,8 @@ fun DownloadHost(
         AppRequiredDialog(
             app = app,
             onDismiss = { missingApp = null },
-            onInstall = { openPlayStore(context, app) }
+            onInstall = { openPlayStore(context, app) },
+            onTelegram = { openTelegramSupport(context) }
         )
     }
 }
@@ -387,7 +420,8 @@ private fun SupportPillButton(
     container: Color,
     iconTint: Color,
     onClick: () -> Unit,
-    borderColor: Color? = null
+    borderColor: Color? = null,
+    textColor: Color = Color.White
 ) {
     Row(
         modifier = Modifier
@@ -411,7 +445,7 @@ private fun SupportPillButton(
         }
         Text(
             text = text,
-            color = Color.White,
+            color = textColor,
             fontWeight = FontWeight.Medium,
             fontSize = 16.sp,
             textAlign = TextAlign.Center,
@@ -421,7 +455,7 @@ private fun SupportPillButton(
     }
 }
 
-private enum class PlayerType { INTERNAL, VLC }
+private enum class PlayerType { INTERNAL, VLC, WEB_CAST }
 
 private enum class DownloadApp(
     val label: String,
@@ -429,7 +463,11 @@ private enum class DownloadApp(
     val packages: List<String>,
     val filenameExtra: String,
     val description: String,
-    val iconRes: Int
+    val iconRes: Int,
+    val verb: String,
+    val retryStep: String,
+    val startStep: String,
+    val footerLabel: String
 ) {
     ADM(
         label = "ADM",
@@ -437,7 +475,11 @@ private enum class DownloadApp(
         packages = listOf("com.dv.adm"),
         filenameExtra = "com.android.extra.filename",
         description = "um gestor de downloads gratuito para Android, com várias ligações em paralelo e retoma",
-        iconRes = R.drawable.adm_icon
+        iconRes = R.drawable.adm_icon,
+        verb = "faz os downloads",
+        retryStep = "toca no servidor novamente",
+        startStep = "O download começa no ADM",
+        footerLabel = "Downloads pelo ADM"
     ),
     ONE_DM(
         label = "1DM",
@@ -449,7 +491,35 @@ private enum class DownloadApp(
         ),
         filenameExtra = "extra_filename",
         description = "um gestor de downloads gratuito para Android, rápido e com retoma",
-        iconRes = R.drawable.one_dm_icon
+        iconRes = R.drawable.one_dm_icon,
+        verb = "faz os downloads",
+        retryStep = "toca no servidor novamente",
+        startStep = "O download começa no 1DM",
+        footerLabel = "Downloads pelo 1DM"
+    ),
+    VLC(
+        label = "VLC",
+        storeId = "org.videolan.vlc",
+        packages = listOf("org.videolan.vlc"),
+        filenameExtra = "",
+        description = "um player gratuito para Android, com melhor suporte de áudio e formatos",
+        iconRes = R.drawable.vlc_icon,
+        verb = "abre o vídeo",
+        retryStep = "assiste de novo",
+        startStep = "O vídeo começa a tocar",
+        footerLabel = "Player externo VLC"
+    ),
+    WEB_CAST(
+        label = "Web Cast",
+        storeId = "com.instantbits.cast.webvideo",
+        packages = listOf("com.instantbits.cast.webvideo"),
+        filenameExtra = "",
+        description = "um recetor gratuito para Chromecast, Roku e DLNA",
+        iconRes = R.drawable.webcast_icon,
+        verb = "transmite o vídeo",
+        retryStep = "tenta de novo",
+        startStep = "O vídeo abre no Web Cast",
+        footerLabel = "Player externo Web Cast"
     )
 }
 
@@ -464,7 +534,8 @@ private fun ServerChoiceSheet(
     onDismiss: () -> Unit,
     onBack: () -> Unit,
     onSelect: (PlaySource) -> Unit,
-    note: String = PLAYER_SERVER_NOTE
+    note: String = PLAYER_SERVER_NOTE,
+    emptyMessage: String? = null
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -529,6 +600,19 @@ private fun ServerChoiceSheet(
                 contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (sources.isEmpty() && !emptyMessage.isNullOrBlank()) {
+                    item {
+                        Text(
+                            text = emptyMessage,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.72f),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 18.dp)
+                        )
+                    }
+                }
                 itemsIndexed(
                     items = sources,
                     key = { index, source -> "server-$index-${source.url}" }
@@ -540,19 +624,21 @@ private fun ServerChoiceSheet(
                         onClick = { onSelect(source) }
                     )
                 }
-                item {
-                    Text(
-                        text = note,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 11.5.sp,
-                            lineHeight = 15.sp
-                        ),
-                        color = Color.White.copy(alpha = 0.62f),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp, start = 4.dp, end = 4.dp)
-                    )
+                if (sources.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = note,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 11.5.sp,
+                                lineHeight = 15.sp
+                            ),
+                            color = Color.White.copy(alpha = 0.62f),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp, start = 4.dp, end = 4.dp)
+                        )
+                    }
                 }
             }
         }
@@ -710,254 +796,78 @@ private fun DownloadOptionIcon(app: DownloadApp) {
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AppRequiredDialog(
     app: DownloadApp,
     onDismiss: () -> Unit,
-    onInstall: () -> Unit
+    onInstall: () -> Unit,
+    onTelegram: () -> Unit
 ) {
-    Dialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.72f))
-                .padding(horizontal = 18.dp, vertical = 24.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Box(
-                modifier = Modifier
-                    .widthIn(max = 430.dp)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(30.dp))
-                    .background(Color(0xFF0B0B0D))
-                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(30.dp))
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .padding(top = 26.dp, bottom = 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier.size(108.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.radialGradient(
-                                        listOf(
-                                            XfGold.copy(alpha = 0.26f),
-                                            Color.Transparent
-                                        )
-                                    )
-                                )
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(88.dp)
-                                .clip(CircleShape)
-                                .border(1.dp, XfGold.copy(alpha = 0.38f), CircleShape)
-                        )
-                        Image(
-                            painter = painterResource(app.iconRes),
-                            contentDescription = app.label,
-                            modifier = Modifier
-                                .size(62.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(XfGold.copy(alpha = 0.10f))
-                            .border(1.dp, XfGold.copy(alpha = 0.42f), CircleShape)
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(XfGold)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "APP NECESSÁRIO",
-                            color = XfGold,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.8.sp
-                        )
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "Usa o ",
-                            color = Color.White,
-                            fontSize = 27.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            text = app.label,
-                            color = XfGold,
-                            fontSize = 27.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "O XcreenFlix faz os downloads no ${app.label}, ${app.description}.",
-                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
-                        color = Color.White.copy(alpha = 0.70f),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White.copy(alpha = 0.045f))
-                            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Estado: ",
-                            color = Color.White.copy(alpha = 0.65f),
-                            fontSize = 13.sp
-                        )
-                        Text(
-                            text = "${app.label} não encontrado",
-                            color = Color(0xFFFF8A8F),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(
-                                        Color(0xFFF8C660),
-                                        XfGold,
-                                        Color(0xFFE8962A)
-                                    )
-                                )
-                            )
-                            .clickable(onClick = onInstall),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Download,
-                            contentDescription = null,
-                            tint = XfOnGold,
-                            modifier = Modifier.size(21.dp)
-                        )
-                        Spacer(Modifier.width(9.dp))
-                        Text(
-                            text = "Instalar o ${app.label}",
-                            color = XfOnGold,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White.copy(alpha = 0.035f))
-                            .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(16.dp))
-                    ) {
-                        AppRequiredStep("1", "Instala o ${app.label} pela Play Store")
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(1.dp)
-                                .background(Color.White.copy(alpha = 0.07f))
-                        )
-                        AppRequiredStep("2", "Volta aqui e toca no servidor novamente")
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(1.dp)
-                                .background(Color.White.copy(alpha = 0.07f))
-                        )
-                        AppRequiredStep("3", "O download começa no ${app.label}")
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        text = "XcreenFlix · Downloads pelo ${app.label}",
-                        color = Color.White.copy(alpha = 0.45f),
-                        fontSize = 12.sp
-                    )
-                }
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Color(0xFF131316),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(12.dp)
-                        .size(36.dp)
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Color.White.copy(alpha = 0.14f))
+                )
+                Box(
+                    modifier = Modifier
+                        .padding(top = 10.dp, bottom = 10.dp)
+                        .size(width = 32.dp, height = 4.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Fechar",
-                        tint = Color.White.copy(alpha = 0.90f),
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                        .background(Color.White.copy(alpha = 0.4f))
+                )
             }
-        }
-    }
-}
-
-@Composable
-private fun AppRequiredStep(number: String, text: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically
+        },
+        scrimColor = Color.Black.copy(alpha = 0.55f)
     ) {
-        Box(
+        Column(
             modifier = Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(XfGold.copy(alpha = 0.12f))
-                .border(1.dp, XfGold.copy(alpha = 0.38f), CircleShape),
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 22.dp)
+                .padding(top = 4.dp, bottom = 24.dp)
         ) {
             Text(
-                text = number,
-                color = XfGold,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
+                text = "Instalação necessária",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 22.sp
+                ),
+                color = Color.White
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Antes de continuar, você precisa fazer o download do seguinte app " +
+                    "(${app.label}). Após feito o download, volte aqui e continue sua ação.",
+                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+                color = Color.White.copy(alpha = 0.72f)
+            )
+            Spacer(Modifier.height(22.dp))
+            SupportPillButton(
+                text = "Instalar ${app.label}",
+                icon = Icons.Rounded.Download,
+                container = XfGold,
+                iconTint = XfOnGold,
+                textColor = XfOnGold,
+                onClick = onInstall
+            )
+            Spacer(Modifier.height(12.dp))
+            SupportPillButton(
+                text = "Telegram",
+                icon = Icons.Rounded.Send,
+                container = Color(0xFF229ED9),
+                iconTint = Color(0xFF229ED9),
+                onClick = onTelegram
             )
         }
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = text,
-            color = Color.White.copy(alpha = 0.78f),
-            fontSize = 13.sp,
-            lineHeight = 17.sp,
-            modifier = Modifier.weight(1f)
-        )
     }
 }
 
@@ -967,7 +877,8 @@ private fun PlayerChoiceSheet(
     title: String,
     onDismiss: () -> Unit,
     onInternal: () -> Unit,
-    onVlc: () -> Unit
+    onVlc: () -> Unit,
+    onWebCast: () -> Unit
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1031,6 +942,21 @@ private fun PlayerChoiceSheet(
                     }
                 },
                 onClick = onVlc
+            )
+            Spacer(Modifier.height(10.dp))
+            PlayerOptionRow(
+                label = "Web Cast",
+                index = 2,
+                icon = {
+                    Image(
+                        painter = painterResource(R.drawable.webcast_icon),
+                        contentDescription = "Web Cast",
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                    )
+                },
+                onClick = onWebCast
             )
             Spacer(Modifier.height(16.dp))
             Text(
@@ -1226,27 +1152,45 @@ private fun openPlayStore(context: Context, app: DownloadApp) {
     }
 }
 
+private fun externalTitle(request: PlaybackRequest): String {
+    val base = request.item.title.takeIf { it.isNotBlank() } ?: "XcreenFlix"
+    return if (request.season != null && request.episode != null) {
+        "$base EP ${request.season}x${request.episode}"
+    } else {
+        base
+    }
+}
+
 private fun launchVlc(context: Context, source: PlaySource, title: String): Boolean {
-    val videoUri = Uri.parse(source.url)
+    val raw = source.externalUrl ?: source.url
+    val videoUri = Uri.parse(raw)
     val vlcIntent = Intent(Intent.ACTION_VIEW).apply {
         setDataAndType(videoUri, "video/*")
         setPackage("org.videolan.vlc")
+        putExtra("title", title)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
     return try {
         context.startActivity(vlcIntent)
         true
     } catch (_: Exception) {
-        try {
-            val fallback = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(videoUri, "video/*")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(Intent.createChooser(fallback, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            true
-        } catch (_: Exception) {
-            Toast.makeText(context, "Não foi possível abrir o VLC.", Toast.LENGTH_SHORT).show()
-            false
-        }
+        false
+    }
+}
+
+private fun launchWebCast(context: Context, source: PlaySource, title: String): Boolean {
+    val raw = source.externalUrl ?: source.url
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(Uri.parse(raw), "video/*")
+        setPackage("com.instantbits.cast.webvideo")
+        putExtra("title", title)
+        putExtra("secure_uri", true)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    return try {
+        context.startActivity(intent)
+        true
+    } catch (_: Exception) {
+        false
     }
 }

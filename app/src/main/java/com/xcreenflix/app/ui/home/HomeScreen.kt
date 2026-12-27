@@ -220,7 +220,7 @@ fun HomeRoute(
                         DetailRoute(
                             item = stackItem,
                             onBack = {
-                                if (detailStack.size > index + 1) {
+                                if (detailStack.size > 1) {
                                     detailStack = detailStack.dropLast(1)
                                 } else {
                                     detailStack = emptyList()

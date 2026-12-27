@@ -116,6 +116,7 @@ data class XcreenDetailsResponse(
 data class XcreenSourceDto(
     @SerializedName("id") val id: Any? = null,
     @SerializedName("url") val url: String? = null,
+    @SerializedName("external") val external: String? = null,
     @SerializedName("play") val play: String? = null,
     @SerializedName("embed") val embed: String? = null,
     @SerializedName("server") val server: String? = null,
@@ -128,15 +129,19 @@ data class XcreenSourceDto(
     @SerializedName("type") val type: String? = null
 ) {
     fun toPlaySource(): PlaySource? {
-        val link = listOf(url, play, embed).firstOrNull { !it.isNullOrBlank() } ?: return null
-        if (!link.startsWith("http://") && !link.startsWith("https://")) return null
+        fun isHttp(value: String?): Boolean {
+            return value != null && (value.startsWith("http://") || value.startsWith("https://"))
+        }
+        val link = listOf(url, play, embed).firstOrNull { isHttp(it) } ?: return null
+        val direct = listOf(external, play, url).firstOrNull { isHttp(it) }
         return PlaySource(
             url = link,
             server = server?.takeIf { it.isNotBlank() },
             quality = quality?.takeIf { it.isNotBlank() },
             audio = audio?.takeIf { it.isNotBlank() },
             audioLabel = (audioLabel ?: language)?.takeIf { it.isNotBlank() },
-            format = format?.takeIf { it.isNotBlank() }
+            format = (format ?: type)?.takeIf { it.isNotBlank() },
+            externalUrl = direct
         )
     }
 }
@@ -155,7 +160,8 @@ data class PlaySource(
     val quality: String? = null,
     val audio: String? = null,
     val audioLabel: String? = null,
-    val format: String? = null
+    val format: String? = null,
+    val externalUrl: String? = null
 )
 
 data class PedidoHistoryDto(
