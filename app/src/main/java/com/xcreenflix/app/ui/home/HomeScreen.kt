@@ -169,6 +169,9 @@ fun HomeRoute(
     var searchPage by rememberSaveable { mutableIntStateOf(1) }
     var recommendationsPage by rememberSaveable { mutableIntStateOf(1) }
     var detailStack by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var episodeOptionsItem by remember { mutableStateOf<MediaItem?>(null) }
+    var episodePlaybackRequest by remember { mutableStateOf<PlaybackRequest?>(null) }
+    var episodeDownloadRequest by remember { mutableStateOf<DownloadRequest?>(null) }
     var recommendationsSpec by remember { mutableStateOf<RecommendationsSpec?>(null) }
     var recommendationsOverDetail by remember { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
@@ -185,6 +188,11 @@ fun HomeRoute(
         detailStack = detailStack + item
     }
     val openDetail: (MediaItem) -> Unit = { item -> openDetailFrom(item, false) }
+    val openEpisodeOptions: (MediaItem) -> Unit = { item ->
+        HistoryStore.add(context, item)
+        historyItems = HistoryStore.load(context)
+        episodeOptionsItem = item
+    }
 
     LaunchedEffect(Unit) {
         runCatching { HomeRepository().loadGenres() }
@@ -357,6 +365,7 @@ fun HomeRoute(
                         allSectionId = section.id
                     },
                     onItemClick = { openDetail(it) },
+                    onEpisodeClick = openEpisodeOptions,
                     searchActive = searchOpen,
                     searchQuery = searchQuery,
                     onSearchClick = {
@@ -405,6 +414,26 @@ fun HomeRoute(
                         )
                     }
                 }
+                EpisodeOptionsHost(
+                    item = episodeOptionsItem,
+                    onDismiss = { episodeOptionsItem = null },
+                    onWatch = { request ->
+                        episodeOptionsItem = null
+                        episodePlaybackRequest = request
+                    },
+                    onDownload = { request ->
+                        episodeOptionsItem = null
+                        episodeDownloadRequest = request
+                    }
+                )
+                PlaybackHost(
+                    request = episodePlaybackRequest,
+                    onClose = { episodePlaybackRequest = null }
+                )
+                DownloadHost(
+                    request = episodeDownloadRequest,
+                    onClose = { episodeDownloadRequest = null }
+                )
             }
         }
     }
@@ -417,6 +446,7 @@ fun HomeScreen(
     onRefresh: () -> Unit = onRetry,
     onOpenSectionAll: (HomeSectionSpec) -> Unit = {},
     onItemClick: (MediaItem) -> Unit = {},
+    onEpisodeClick: (MediaItem) -> Unit = onItemClick,
     searchActive: Boolean = false,
     searchQuery: String = "",
     onSearchClick: () -> Unit = {},
@@ -571,6 +601,7 @@ fun HomeScreen(
                         MediaRow(
                             section = section,
                             onItemClick = openItem,
+                            onEpisodeClick = onEpisodeClick,
                             onMoreClick = { onOpenSectionAll(section.spec) },
                             onRetry = onRetry
                         )

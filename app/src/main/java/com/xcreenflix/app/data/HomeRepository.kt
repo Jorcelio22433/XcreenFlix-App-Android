@@ -220,7 +220,9 @@ class HomeRepository(
         if (!response.error.isNullOrBlank()) {
             throw IllegalStateException(response.message?.takeIf { it.isNotBlank() } ?: response.error)
         }
-        return response.sources.mapNotNull { it.toPlaySource() }
+        return response.sources
+            .mapNotNull { it.toPlaySource() }
+            .mapIndexed { index, source -> source.copy(serverIndex = index) }
     }
 
     suspend fun loadDetails(item: MediaItem, season: Int? = null): MediaDetail {

@@ -161,7 +161,8 @@ data class PlaySource(
     val audio: String? = null,
     val audioLabel: String? = null,
     val format: String? = null,
-    val externalUrl: String? = null
+    val externalUrl: String? = null,
+    val serverIndex: Int = 0
 )
 
 data class PedidoHistoryDto(

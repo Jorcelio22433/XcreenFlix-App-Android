@@ -75,6 +75,7 @@ fun MediaRow(
     section: HomeSectionUi,
     modifier: Modifier = Modifier,
     onItemClick: (MediaItem) -> Unit = {},
+    onEpisodeClick: (MediaItem) -> Unit = onItemClick,
     onMoreClick: () -> Unit = {},
     onRetry: () -> Unit = {}
 ) {
@@ -82,7 +83,7 @@ fun MediaRow(
         EpisodesRow(
             section = section,
             modifier = modifier,
-            onItemClick = onItemClick,
+            onItemClick = onEpisodeClick,
             onMoreClick = onMoreClick,
             onRetry = onRetry
         )
