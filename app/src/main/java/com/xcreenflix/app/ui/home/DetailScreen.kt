@@ -281,6 +281,9 @@ fun DetailRoute(
                     onPlayClick = { episode ->
                         playbackRequest = buildRequest(episode)
                     },
+                    onCastClick = { episode ->
+                        playbackRequest = buildRequest(episode).copy(startWithWebCast = true)
+                    },
                     onDownloadClick = { episode ->
                         val request = buildRequest(episode)
                         downloadRequest = DownloadRequest(
@@ -507,6 +510,7 @@ private fun DetailScreen(
     onRetrySeason: () -> Unit,
     onBack: () -> Unit,
     onPlayClick: (MediaItem?) -> Unit,
+    onCastClick: (MediaItem?) -> Unit,
     onDownloadClick: (MediaItem?) -> Unit,
     onRefresh: suspend () -> Unit = {},
     onItemClick: (MediaItem) -> Unit = {},
@@ -818,6 +822,7 @@ private fun DetailScreen(
             onBack = { showEpisodes = false },
             onRetry = onRetrySeason,
             onPlay = { episode -> onPlayClick(episode) },
+            onCast = { episode -> onCastClick(episode) },
             onDownload = { episode -> onDownloadClick(episode) }
         )
     }
@@ -1447,6 +1452,7 @@ private fun EpisodesFullScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onPlay: (MediaItem) -> Unit,
+    onCast: (MediaItem) -> Unit,
     onDownload: (MediaItem) -> Unit
 ) {
     Column(
@@ -1570,6 +1576,7 @@ private fun EpisodesFullScreen(
                             series = series,
                             seriesAudios = seriesAudios,
                             onClick = { onPlay(episode) },
+                            onCast = { onCast(episode) },
                             onDownload = { onDownload(episode) }
                         )
                     }
@@ -1586,6 +1593,7 @@ private fun EpisodeListCard(
     series: MediaItem,
     seriesAudios: List<String>,
     onClick: () -> Unit,
+    onCast: () -> Unit,
     onDownload: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1620,7 +1628,7 @@ private fun EpisodeListCard(
         }
     }
     val shownAudios = resolvedAudios ?: fallbackAudios
-    val shape = RoundedCornerShape(6.dp)
+    val shape = RoundedCornerShape(14.dp)
     var expanded by rememberSaveable(item.id, item.episodeCode) { mutableStateOf(false) }
     val enter = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
@@ -1657,7 +1665,7 @@ private fun EpisodeListCard(
                 modifier = Modifier
                     .width(112.dp)
                     .height(72.dp)
-                    .clip(RoundedCornerShape(3.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .background(Color(0xFF28282C))
                     .clickable(onClick = onClick),
                 contentAlignment = Alignment.Center
@@ -1752,7 +1760,7 @@ private fun EpisodeListCard(
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.06f))
                         .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
-                        .clickable(onClick = onClick),
+                        .clickable(onClick = onCast),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -1785,7 +1793,7 @@ private fun EpisodeListCard(
             SynopsisCard(
                 text = item.overview.ifBlank { "Sinopse não disponível." },
                 modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
-                shape = RoundedCornerShape(4.dp)
+                shape = RoundedCornerShape(10.dp)
             )
         }
     }

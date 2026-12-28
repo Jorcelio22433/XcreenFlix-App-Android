@@ -83,7 +83,8 @@ data class PlaybackRequest(
     val item: MediaItem,
     val season: Int? = null,
     val episode: Int? = null,
-    val displayTitle: String = item.title
+    val displayTitle: String = item.title,
+    val startWithWebCast: Boolean = false
 )
 
 data class DownloadRequest(
@@ -100,17 +101,25 @@ fun PlaybackHost(
 ) {
     val activeRequest = request ?: return
     val context = LocalContext.current
+    val webCastMissing = request.startWithWebCast &&
+        !isAppInstalled(context, DownloadApp.WEB_CAST.packages)
     val repository = remember { HomeRepository() }
     var loading by remember(request) { mutableStateOf(true) }
     var error by remember(request) { mutableStateOf(false) }
     var sources by remember(request) { mutableStateOf<List<PlaySource>>(emptyList()) }
     var retryToken by remember(request) { mutableIntStateOf(0) }
     var playingSource by remember(request) { mutableStateOf<PlaySource?>(null) }
-    var selectedPlayer by remember(request) { mutableStateOf<PlayerType?>(null) }
+    var selectedPlayer by remember(request) {
+        mutableStateOf(if (request.startWithWebCast) PlayerType.WEB_CAST else null)
+    }
     var missingApp by remember(request) { mutableStateOf<DownloadApp?>(null) }
 
     LaunchedEffect(request, retryToken) {
         val current = request ?: return@LaunchedEffect
+        if (webCastMissing) {
+            loading = false
+            return@LaunchedEffect
+        }
         loading = true
         error = false
         sources = emptyList()
@@ -132,6 +141,16 @@ fun PlaybackHost(
         } finally {
             loading = false
         }
+    }
+
+    if (webCastMissing) {
+        AppRequiredDialog(
+            app = DownloadApp.WEB_CAST,
+            onDismiss = onClose,
+            onInstall = { openPlayStore(context, DownloadApp.WEB_CAST) },
+            onTelegram = { openTelegramSupport(context) }
+        )
+        return
     }
 
     val playing = playingSource
@@ -173,7 +192,9 @@ fun PlaybackHost(
                         else -> null
                     },
                     onDismiss = onClose,
-                    onBack = { selectedPlayer = null },
+                    onBack = {
+                        if (request.startWithWebCast) onClose() else selectedPlayer = null
+                    },
                     onSelect = { source ->
                         when (selectedPlayer) {
                             PlayerType.VLC -> {
@@ -770,6 +791,21 @@ private fun DownloadAppChoiceSheet(
                 icon = { DownloadOptionIcon(DownloadApp.ONE_DM) },
                 onClick = onOneDm
             )
+            Spacer(Modifier.height(10.dp))
+            PlayerOptionRow(
+                label = "Baixar pelo app",
+                index = 2,
+                icon = {
+                    Image(
+                        painter = painterResource(R.drawable.app_icon),
+                        contentDescription = "Baixar pelo app",
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                    )
+                },
+                onClick = {}
+            )
             Spacer(Modifier.height(16.dp))
             Text(
                 text = "Escolhe o app de downloads. Se ele não estiver instalado, mostramos como instalar.",
@@ -1126,6 +1162,18 @@ private fun launchDownloadApp(
         }
     }
     return false
+}
+
+private fun isAppInstalled(context: Context, packages: List<String>): Boolean {
+    val pm = context.packageManager
+    return packages.any { pkg ->
+        try {
+            pm.getPackageInfo(pkg, 0)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
 }
 
 private fun openPlayStore(context: Context, app: DownloadApp) {
