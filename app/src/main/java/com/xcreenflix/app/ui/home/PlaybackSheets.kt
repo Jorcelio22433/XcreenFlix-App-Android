@@ -194,7 +194,6 @@ fun PlaybackHost(
     var selectedPlayer by remember(request) {
         mutableStateOf(
             when {
-                request.startWithWebCast -> PlayerType.WEB_CAST
                 request.autoPlayInternal -> PlayerType.INTERNAL
                 else -> null
             }
@@ -262,13 +261,21 @@ fun PlaybackHost(
 
     if (sources.isNotEmpty()) {
         when (selectedPlayer) {
-            null -> PlayerChoiceSheet(
-                title = activeRequest.displayTitle,
-                onDismiss = onClose,
-                onInternal = { selectedPlayer = PlayerType.INTERNAL },
-                onVlc = { selectedPlayer = PlayerType.VLC },
-                onWebCast = { selectedPlayer = PlayerType.WEB_CAST }
-            )
+            null -> if (request.startWithWebCast) {
+                CastChoiceSheet(
+                    title = activeRequest.displayTitle,
+                    onDismiss = onClose,
+                    onWebCast = { selectedPlayer = PlayerType.WEB_CAST }
+                )
+            } else {
+                PlayerChoiceSheet(
+                    title = activeRequest.displayTitle,
+                    onDismiss = onClose,
+                    onInternal = { selectedPlayer = PlayerType.INTERNAL },
+                    onVlc = { selectedPlayer = PlayerType.VLC },
+                    onWebCast = { selectedPlayer = PlayerType.WEB_CAST }
+                )
+            }
             else -> {
                 val isExternal = selectedPlayer == PlayerType.VLC || selectedPlayer == PlayerType.WEB_CAST
                 val externalSources = remember(sources, request) {
@@ -286,9 +293,7 @@ fun PlaybackHost(
                         else -> null
                     },
                     onDismiss = onClose,
-                    onBack = {
-                        if (request.startWithWebCast) onClose() else selectedPlayer = null
-                    },
+                    onBack = { selectedPlayer = null },
                     onSelect = { source ->
                         when (selectedPlayer) {
                             PlayerType.VLC -> {
@@ -592,20 +597,12 @@ private fun EpisodeOptionsSheet(
 
 @Composable
 private fun EpisodeOptionIcon(icon: ImageVector) {
-    Box(
-        modifier = Modifier
-            .size(34.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .background(Color.White.copy(alpha = 0.10f)),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(21.dp)
-        )
-    }
+    Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = Color.White,
+        modifier = Modifier.size(20.dp)
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1184,6 +1181,81 @@ private fun AppRequiredDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+private fun CastChoiceSheet(
+    title: String,
+    onDismiss: () -> Unit,
+    onWebCast: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Color(0xFF17171A),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = null,
+        scrimColor = Color.Black.copy(alpha = 0.55f)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+                .padding(top = 14.dp, bottom = 18.dp)
+        ) {
+            Text(
+                text = "Como deseja transmitir?",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 18.sp
+                ),
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                color = Color.White.copy(alpha = 0.62f),
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(16.dp))
+            PlayerOptionRow(
+                label = "Web Cast",
+                index = 0,
+                icon = { WebCastOptionIcon() },
+                onClick = onWebCast
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = "Escolhe o Web Cast e depois o servidor para transmitir na TV.",
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp
+                ),
+                color = Color.White.copy(alpha = 0.62f),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun WebCastOptionIcon() {
+    Image(
+        painter = painterResource(R.drawable.webcast_icon),
+        contentDescription = "Web Cast",
+        modifier = Modifier
+            .size(30.dp)
+            .clip(CircleShape)
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 private fun PlayerChoiceSheet(
     title: String,
     onDismiss: () -> Unit,
@@ -1260,15 +1332,7 @@ private fun PlayerChoiceSheet(
             PlayerOptionRow(
                 label = "Web Cast",
                 index = 2,
-                icon = {
-                    Image(
-                        painter = painterResource(R.drawable.webcast_icon),
-                        contentDescription = "Web Cast",
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                    )
-                },
+                icon = { WebCastOptionIcon() },
                 onClick = onWebCast
             )
             Spacer(Modifier.height(16.dp))
