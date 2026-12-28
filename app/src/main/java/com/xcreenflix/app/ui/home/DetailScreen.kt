@@ -55,6 +55,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -110,12 +111,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.xcreenflix.app.data.CastMember
 import com.xcreenflix.app.data.HomeRepository
 import com.xcreenflix.app.data.MediaDetail
 import com.xcreenflix.app.data.MediaItem
+import com.xcreenflix.app.data.WatchProgressEntry
+import com.xcreenflix.app.data.WatchProgressStore
 import com.xcreenflix.app.ui.components.ShimmerBox
 import com.xcreenflix.app.ui.theme.XfGold
 import com.xcreenflix.app.ui.theme.XfMuted
@@ -134,6 +138,8 @@ fun DetailRoute(
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
+    val progressFlow = remember(context) { WatchProgressStore.entries(context) }
+    val progressEntries by progressFlow.collectAsStateWithLifecycle()
     val repository = remember { HomeRepository() }
     // temporada escolhida por série, mantida depois de fechar o app
     val seasonPrefs = remember(context) {
@@ -219,6 +225,9 @@ fun DetailRoute(
     when {
         detail != null -> {
             val loaded = detail!!
+            val progressEntry = progressEntries.firstOrNull {
+                it.mediaKey == WatchProgressStore.keyOf(loaded.item)
+            }
             fun buildRequest(episode: MediaItem?): PlaybackRequest {
                 val target = loaded.item
                 val isSeries = episode != null || loaded.seasons.isNotEmpty() || loaded.episodes.isNotEmpty()
@@ -230,12 +239,19 @@ fun DetailRoute(
                 } else {
                     target.title
                 }
+                val resumePosition = progressEntry
+                    ?.takeIf { it.matchesEpisode(seasonNumber, episodeNumber) }
+                    ?.positionMs
+                    ?: 0L
                 return PlaybackRequest(
                     item = target,
                     season = seasonNumber,
                     episode = episodeNumber,
                     displayTitle = displayTitle,
-                    seasons = if (isSeries) loaded.seasons else emptyList()
+                    seasons = if (isSeries) loaded.seasons else emptyList(),
+                    episodeItem = episode,
+                    artworkUrl = episode?.episodeStillUrl,
+                    startPositionMs = resumePosition
                 )
             }
             Box(modifier = Modifier.fillMaxSize()) {
@@ -246,6 +262,7 @@ fun DetailRoute(
                     seasonEpisodes = seasonEpisodes,
                     seasonLoading = seasonLoading,
                     seasonError = seasonError,
+                    progressEntry = progressEntry,
                     playbackActive = playbackRequest != null,
                     downloadActive = downloadRequest != null,
                     onSelectSeason = { number ->
@@ -504,6 +521,7 @@ private fun DetailScreen(
     selectedSeason: Int?,
     seasonEpisodes: List<MediaItem>,
     seasonLoading: Boolean,
+    progressEntry: WatchProgressEntry? = null,
     playbackActive: Boolean,
     downloadActive: Boolean,
     seasonError: Boolean,
@@ -781,7 +799,7 @@ private fun DetailScreen(
                     itemsIndexed(detail.seasons) { _, season ->
                         Text(
                             text = season.name,
-                            color = if (season.number == selectedSeason) XfRed else Color.White,
+                            color = if (season.number == selectedSeason) Color.White else Color.White.copy(alpha = 0.62f),
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -820,6 +838,7 @@ private fun DetailScreen(
             seriesAudios = detail.item.audios,
             loading = seasonLoading,
             error = seasonError,
+            progressEntry = progressEntry,
             listState = episodesListState,
             onBack = { showEpisodes = false },
             onRetry = onRetrySeason,
@@ -1450,6 +1469,7 @@ private fun EpisodesFullScreen(
     seriesAudios: List<String>,
     loading: Boolean,
     error: Boolean,
+    progressEntry: WatchProgressEntry? = null,
     listState: LazyListState,
     onBack: () -> Unit,
     onRetry: () -> Unit,
@@ -1577,6 +1597,15 @@ private fun EpisodesFullScreen(
                             index = index,
                             series = series,
                             seriesAudios = seriesAudios,
+                            progress = progressEntry
+                                ?.takeIf {
+                                    it.matchesEpisode(
+                                        episode.seasonNumber,
+                                        episode.episodeNumber
+                                    )
+                                }
+                                ?.progress
+                                ?: 0f,
                             onClick = { onPlay(episode) },
                             onCast = { onCast(episode) },
                             onDownload = { onDownload(episode) }
@@ -1594,6 +1623,7 @@ private fun EpisodeListCard(
     index: Int,
     series: MediaItem,
     seriesAudios: List<String>,
+    progress: Float = 0f,
     onClick: () -> Unit,
     onCast: () -> Unit,
     onDownload: () -> Unit
@@ -1714,6 +1744,22 @@ private fun EpisodeListCard(
                         tint = Color.White,
                         modifier = Modifier.size(21.dp)
                     )
+                }
+                if (progress > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .background(Color.White.copy(alpha = 0.24f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                                .fillMaxHeight()
+                                .background(Color.White)
+                        )
+                    }
                 }
             }
             Column(

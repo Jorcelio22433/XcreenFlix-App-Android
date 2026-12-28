@@ -80,7 +80,6 @@ import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.ZoomIn
-import androidx.compose.material.icons.rounded.ZoomOut
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -97,6 +96,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -131,6 +131,8 @@ import com.xcreenflix.app.data.MediaItem
 import com.xcreenflix.app.data.MediaKind
 import com.xcreenflix.app.data.PlaySource
 import com.xcreenflix.app.data.SeasonInfo
+import com.xcreenflix.app.data.WatchProgressEntry
+import com.xcreenflix.app.data.WatchProgressStore
 import com.xcreenflix.app.ui.components.openTelegramSupport
 import com.xcreenflix.app.ui.theme.XfGold
 import com.xcreenflix.app.ui.theme.XfOnGold
@@ -147,7 +149,21 @@ data class PlaybackRequest(
     val displayTitle: String = item.title,
     val startWithWebCast: Boolean = false,
     val seasons: List<SeasonInfo> = emptyList(),
-    val prefetchedSources: List<PlaySource> = emptyList()
+    val prefetchedSources: List<PlaySource> = emptyList(),
+    val episodeItem: MediaItem? = null,
+    val artworkUrl: String? = null,
+    val startPositionMs: Long = 0L,
+    val autoPlayInternal: Boolean = false
+)
+
+fun WatchProgressEntry.toPlaybackRequest(): PlaybackRequest = PlaybackRequest(
+    item = item,
+    season = seasonNumber,
+    episode = episodeNumber,
+    displayTitle = playbackTitle,
+    artworkUrl = artworkUrl,
+    startPositionMs = positionMs,
+    autoPlayInternal = true
 )
 
 data class DownloadRequest(
@@ -176,7 +192,13 @@ fun PlaybackHost(
     var retryToken by remember(request) { mutableIntStateOf(0) }
     var playingSource by remember(request) { mutableStateOf<PlaySource?>(null) }
     var selectedPlayer by remember(request) {
-        mutableStateOf(if (request.startWithWebCast) PlayerType.WEB_CAST else null)
+        mutableStateOf(
+            when {
+                request.startWithWebCast -> PlayerType.WEB_CAST
+                request.autoPlayInternal -> PlayerType.INTERNAL
+                else -> null
+            }
+        )
     }
     var missingApp by remember(request) { mutableStateOf<DownloadApp?>(null) }
 
@@ -435,90 +457,57 @@ fun EpisodeOptionsHost(
 ) {
     val active = item ?: return
     val context = LocalContext.current
-    val repository = remember { HomeRepository() }
-    var loading by remember(active) { mutableStateOf(true) }
-    var error by remember(active) { mutableStateOf(false) }
-    var sources by remember(active) { mutableStateOf<List<PlaySource>>(emptyList()) }
-    var retryToken by remember(active) { mutableIntStateOf(0) }
     val title = remember(active) { episodeDisplayTitle(active) }
+    val resumePosition = remember(active) {
+        WatchProgressStore.resumePositionFor(
+            context = context,
+            parent = active,
+            season = active.seasonNumber,
+            episode = active.episodeNumber
+        )
+    }
 
-    LaunchedEffect(active, retryToken) {
-        loading = true
-        error = false
-        sources = emptyList()
-        try {
-            val loaded = repository.loadSources(
-                item = active,
-                season = active.seasonNumber,
-                episode = active.episodeNumber
+    EpisodeOptionsSheet(
+        title = title,
+        onDismiss = onDismiss,
+        onWatch = {
+            onWatch(
+                PlaybackRequest(
+                    item = active,
+                    season = active.seasonNumber,
+                    episode = active.episodeNumber,
+                    displayTitle = title,
+                    episodeItem = active,
+                    artworkUrl = active.episodeStillUrl,
+                    startPositionMs = resumePosition
+                )
             )
-            if (loaded.isEmpty()) {
-                error = true
-            } else {
-                sources = loaded
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            error = true
-        } finally {
-            loading = false
+        },
+        onDownload = {
+            onDownload(
+                DownloadRequest(
+                    item = active,
+                    season = active.seasonNumber,
+                    episode = active.episodeNumber,
+                    displayTitle = title
+                )
+            )
+        },
+        onCast = {
+            onWatch(
+                PlaybackRequest(
+                    item = active,
+                    season = active.seasonNumber,
+                    episode = active.episodeNumber,
+                    displayTitle = title,
+                    startWithWebCast = true,
+                    episodeItem = active,
+                    artworkUrl = active.episodeStillUrl,
+                    startPositionMs = resumePosition
+                )
+            )
         }
-    }
-
-    if (sources.isNotEmpty()) {
-        EpisodeOptionsSheet(
-            title = title,
-            onDismiss = onDismiss,
-            onWatch = {
-                onWatch(
-                    PlaybackRequest(
-                        item = active,
-                        season = active.seasonNumber,
-                        episode = active.episodeNumber,
-                        displayTitle = title,
-                        prefetchedSources = sources
-                    )
-                )
-            },
-            onDownload = {
-                onDownload(
-                    DownloadRequest(
-                        item = active,
-                        season = active.seasonNumber,
-                        episode = active.episodeNumber,
-                        displayTitle = title,
-                        prefetchedSources = sources
-                    )
-                )
-            },
-            onCast = {
-                onWatch(
-                    PlaybackRequest(
-                        item = active,
-                        season = active.seasonNumber,
-                        episode = active.episodeNumber,
-                        displayTitle = title,
-                        startWithWebCast = true,
-                        prefetchedSources = sources
-                    )
-                )
-            }
-        )
-    } else {
-        VideoLinkStatusSheet(
-            title = title,
-            loading = loading,
-            error = error,
-            onRetry = {
-                loading = true
-                error = false
-                retryToken += 1
-            },
-            onTelegram = { openTelegramSupport(context) },
-            onDismiss = onDismiss
-        )
-    }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1396,7 +1385,7 @@ private fun InternalPlayerScreen(
 
     var currentSeason by remember(request) { mutableStateOf(request.season) }
     var currentEpisode by remember(request) { mutableStateOf(request.episode) }
-    var currentEpisodeMedia by remember(request) { mutableStateOf<MediaItem?>(null) }
+    var currentEpisodeMedia by remember(request) { mutableStateOf(request.episodeItem) }
     var currentSource by remember(request) { mutableStateOf(initialSource) }
     var sourceAttempt by remember(request) { mutableIntStateOf(0) }
     var target by remember(request) {
@@ -1409,7 +1398,15 @@ private fun InternalPlayerScreen(
     var isPlaying by remember(request) { mutableStateOf(false) }
     var ended by remember(request) { mutableStateOf(false) }
     var durationMs by remember(request) { mutableIntStateOf(0) }
-    var currentPosition by remember(request) { mutableIntStateOf(0) }
+    var currentPosition by remember(request) {
+        mutableIntStateOf(
+            request.startPositionMs
+                .coerceAtLeast(0L)
+                .coerceAtMost(Int.MAX_VALUE.toLong())
+                .toInt()
+        )
+    }
+    var lastProgressSavedAt by remember(request) { mutableLongStateOf(0L) }
     var scrubbing by remember(request) { mutableStateOf(false) }
     var playbackError by remember(request) { mutableStateOf<String?>(null) }
     var episodeError by remember(request) { mutableStateOf<String?>(null) }
@@ -1429,6 +1426,7 @@ private fun InternalPlayerScreen(
     var zoom by remember(request) { mutableFloatStateOf(1f) }
     var playbackSpeed by remember(request) { mutableFloatStateOf(1f) }
     var showSpeedPicker by remember(request) { mutableStateOf(false) }
+    var showZoomPicker by remember(request) { mutableStateOf(false) }
     var locked by remember(request) { mutableStateOf(false) }
     var unlockVisible by remember(request) { mutableStateOf(false) }
     var unlockTick by remember(request) { mutableIntStateOf(0) }
@@ -1484,9 +1482,35 @@ private fun InternalPlayerScreen(
     }
 
     val episodeArtwork = currentEpisodeMedia?.episodeStillUrl
+        ?: request.episodeItem?.episodeStillUrl
+        ?: request.artworkUrl
+        ?: request.item.episodeStillUrl
         ?: request.item.backdropHighUrl
         ?: request.item.backdropUrl
         ?: request.item.posterUrl
+
+    val saveProgressNow: () -> Unit = {
+        val duration = durationMs
+        if (duration > 0 && !preparing && !ended) {
+            WatchProgressStore.record(
+                context = context,
+                parent = request.item,
+                seasonNumber = currentSeason,
+                episodeNumber = currentEpisode,
+                artworkUrl = currentEpisodeMedia?.episodeStillUrl
+                    ?: request.episodeItem?.episodeStillUrl
+                    ?: request.artworkUrl
+                    ?: request.item.episodeStillUrl,
+                positionMs = currentPosition.toLong(),
+                durationMs = duration.toLong()
+            )
+        }
+    }
+
+    val saveAndClose: () -> Unit = {
+        saveProgressNow()
+        onClose()
+    }
 
     val touchControls: () -> Unit = {
         controlsVisible = true
@@ -1577,6 +1601,7 @@ private fun InternalPlayerScreen(
         pickerError = false
         showEpisodePicker = true
         showSpeedPicker = false
+        showZoomPicker = false
         showSubtitlePicker = false
         hud = null
         controlsVisible = false
@@ -1584,6 +1609,16 @@ private fun InternalPlayerScreen(
 
     val openSpeedPicker: () -> Unit = {
         showSpeedPicker = true
+        showZoomPicker = false
+        showSubtitlePicker = false
+        showEpisodePicker = false
+        hud = null
+        controlsVisible = false
+    }
+
+    val openZoomPicker: () -> Unit = {
+        showZoomPicker = true
+        showSpeedPicker = false
         showSubtitlePicker = false
         showEpisodePicker = false
         hud = null
@@ -1592,6 +1627,7 @@ private fun InternalPlayerScreen(
 
     val openSubtitlePicker: () -> Unit = {
         showSubtitlePicker = true
+        showZoomPicker = false
         showSpeedPicker = false
         showEpisodePicker = false
         hud = null
@@ -1604,6 +1640,7 @@ private fun InternalPlayerScreen(
         controlsVisible = false
         showEpisodePicker = false
         showSpeedPicker = false
+        showZoomPicker = false
         showSubtitlePicker = false
         hud = null
         interactionTick += 1
@@ -1617,6 +1654,7 @@ private fun InternalPlayerScreen(
     }
 
     val selectEpisode: (Int, Int, MediaItem?) -> Unit = { season, episode, media ->
+        saveProgressNow()
         showEpisodePicker = false
         advanceToken = 0
         advancedByCompletion = false
@@ -1662,6 +1700,7 @@ private fun InternalPlayerScreen(
                 runCatching { mp.pause() }
                 buffering = false
                 isPlaying = false
+                saveProgressNow()
             } else {
                 runCatching {
                     mp.setPlaybackParams(PlaybackParams().setSpeed(playbackSpeed))
@@ -1685,6 +1724,7 @@ private fun InternalPlayerScreen(
 
     val skipNext: () -> Unit = {
         if (currentEpisode != null) {
+            saveProgressNow()
             touchControls()
             advancedByCompletion = false
             advanceToken += 1
@@ -1701,12 +1741,16 @@ private fun InternalPlayerScreen(
                 showSpeedPicker = false
                 touchControls()
             }
+            showZoomPicker -> {
+                showZoomPicker = false
+                touchControls()
+            }
             showSubtitlePicker -> {
                 showSubtitlePicker = false
                 touchControls()
             }
             locked -> unlockPlayer()
-            else -> onClose()
+            else -> saveAndClose()
         }
     }
 
@@ -1721,6 +1765,7 @@ private fun InternalPlayerScreen(
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller?.hide(WindowInsetsCompat.Type.systemBars())
         onDispose {
+            saveProgressNow()
             releasePlayer()
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             controller?.show(WindowInsetsCompat.Type.systemBars())
@@ -1780,6 +1825,7 @@ private fun InternalPlayerScreen(
         currentPosition = 0
         showEpisodePicker = false
         showSpeedPicker = false
+        showZoomPicker = false
         showSubtitlePicker = false
         locked = false
         unlockVisible = false
@@ -1930,6 +1976,7 @@ private fun InternalPlayerScreen(
         !locked &&
         !showEpisodePicker &&
         !showSpeedPicker &&
+        !showZoomPicker &&
         !showSubtitlePicker &&
         !showLoading &&
         !hasError
@@ -1937,6 +1984,7 @@ private fun InternalPlayerScreen(
         hasError ||
         showEpisodePicker ||
         showSpeedPicker ||
+        showZoomPicker ||
         showSubtitlePicker
     val activeSubtitle = remember(currentPosition, subtitleCues) {
         if (subtitleCues.isEmpty()) {
@@ -1980,6 +2028,13 @@ private fun InternalPlayerScreen(
                 }
                 val duration = runCatching { mp.duration }.getOrDefault(durationMs)
                 if (duration > 0) durationMs = duration
+                if (!ended && !hasError && durationMs > 0) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastProgressSavedAt >= 3000L) {
+                        lastProgressSavedAt = now
+                        saveProgressNow()
+                    }
+                }
             }
             delay(150)
         }
@@ -2072,9 +2127,11 @@ private fun InternalPlayerScreen(
                                     isPlaying = false
                                     buffering = false
                                     ended = true
+                                    WatchProgressStore.complete(context, request.item)
                                     locked = false
                                     unlockVisible = false
                                     showSpeedPicker = false
+                                    showZoomPicker = false
                                     showSubtitlePicker = false
                                     hud = null
                                     controlsVisible = true
@@ -2091,6 +2148,7 @@ private fun InternalPlayerScreen(
                                     locked = false
                                     unlockVisible = false
                                     showSpeedPicker = false
+                                    showZoomPicker = false
                                     showSubtitlePicker = false
                                     hud = null
                                     suppressAutoNext = false
@@ -2265,7 +2323,7 @@ private fun InternalPlayerScreen(
                 zoom = zoom,
                 playbackSpeed = playbackSpeed,
                 subtitleActive = subtitleCues.isNotEmpty(),
-                onBack = onClose,
+                onBack = saveAndClose,
                 onTogglePlay = togglePlayPause,
                 onReplay10 = { seekBy(-10_000) },
                 onForward10 = { seekBy(10_000) },
@@ -2283,18 +2341,7 @@ private fun InternalPlayerScreen(
                 onSkipNext = skipNext,
                 onSpeed = openSpeedPicker,
                 onSubtitles = openSubtitlePicker,
-                onZoomIn = {
-                    zoom = (zoom + 0.25f).coerceAtMost(3f)
-                    touchControls()
-                },
-                onZoomOut = {
-                    zoom = (zoom - 0.25f).coerceAtLeast(1f)
-                    touchControls()
-                },
-                onZoomReset = {
-                    zoom = 1f
-                    touchControls()
-                },
+                onZoom = openZoomPicker,
                 onLock = lockPlayer
             )
         }
@@ -2304,6 +2351,7 @@ private fun InternalPlayerScreen(
             !hasError &&
             !showEpisodePicker &&
             !showSpeedPicker &&
+            !showZoomPicker &&
             !showSubtitlePicker
         ) {
             Box(
@@ -2352,7 +2400,7 @@ private fun InternalPlayerScreen(
         }
 
         if (showLoading) {
-            PlayerLoadingOverlay(onBack = onClose)
+            PlayerLoadingOverlay(onBack = saveAndClose)
         } else if (hasError) {
             PlayerErrorOverlay(
                 title = if (episodeError != null) {
@@ -2361,7 +2409,7 @@ private fun InternalPlayerScreen(
                     "Não foi possível reproduzir"
                 },
                 message = episodeError ?: playbackError.orEmpty(),
-                onBack = onClose,
+                onBack = saveAndClose,
                 onRetry = {
                     if (episodeError != null) retryLoad() else retryPlayback()
                 },
@@ -2419,6 +2467,21 @@ private fun InternalPlayerScreen(
                 onSelect = { selectedSpeed ->
                     applyPlaybackSpeed(selectedSpeed)
                     showSpeedPicker = false
+                    touchControls()
+                }
+            )
+        }
+
+        if (showZoomPicker) {
+            PlayerZoomOverlay(
+                selectedZoom = zoom,
+                onDismiss = {
+                    showZoomPicker = false
+                    touchControls()
+                },
+                onSelect = { selectedZoom ->
+                    zoom = selectedZoom
+                    showZoomPicker = false
                     touchControls()
                 }
             )
@@ -2628,9 +2691,7 @@ private fun PlayerControls(
     onSkipNext: () -> Unit,
     onSpeed: () -> Unit,
     onSubtitles: () -> Unit,
-    onZoomIn: () -> Unit,
-    onZoomOut: () -> Unit,
-    onZoomReset: () -> Unit,
+    onZoom: () -> Unit,
     onLock: () -> Unit
 ) {
     val safeDuration = durationMs.coerceAtLeast(1)
@@ -2785,7 +2846,7 @@ private fun PlayerControls(
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (isSeries) {
                     PlayerPillButton(
@@ -2795,7 +2856,6 @@ private fun PlayerControls(
                         height = 40.dp,
                         solid = false
                     )
-                    Spacer(Modifier.width(2.dp))
                 }
                 Spacer(Modifier.weight(1f))
                 PlayerPillButton(
@@ -2805,54 +2865,29 @@ private fun PlayerControls(
                     height = 40.dp,
                     solid = false
                 )
-                PlayerIconButton(
+                PlayerCardIconButton(
                     icon = Icons.Rounded.Subtitles,
                     contentDescription = if (subtitleActive) "Legendas ativas" else "Legendas",
                     onClick = onSubtitles,
-                    size = 42.dp,
-                    iconSize = 24.dp,
-                    background = if (subtitleActive) {
-                        Color.White.copy(alpha = 0.22f)
-                    } else {
-                        Color.Transparent
-                    }
+                    active = subtitleActive
                 )
                 if (hasEpisode) {
-                    PlayerIconButton(
+                    PlayerCardIconButton(
                         icon = Icons.Rounded.SkipNext,
                         contentDescription = "Próximo episódio",
-                        onClick = onSkipNext,
-                        size = 42.dp,
-                        iconSize = 25.dp,
-                        background = Color.Transparent
+                        onClick = onSkipNext
                     )
                 }
-                PlayerIconButton(
-                    icon = Icons.Rounded.ZoomOut,
-                    contentDescription = "Diminuir zoom",
-                    onClick = onZoomOut,
-                    enabled = zoom > 1f,
-                    size = 42.dp,
-                    iconSize = 23.dp,
-                    background = Color.Transparent
-                )
-                PlayerZoomValue(zoom = zoom, onClick = onZoomReset)
-                PlayerIconButton(
+                PlayerCardIconButton(
                     icon = Icons.Rounded.ZoomIn,
-                    contentDescription = "Aumentar zoom",
-                    onClick = onZoomIn,
-                    enabled = zoom < 3f,
-                    size = 42.dp,
-                    iconSize = 23.dp,
-                    background = Color.Transparent
+                    contentDescription = "Zoom",
+                    onClick = onZoom,
+                    active = zoom > 1.001f
                 )
-                PlayerIconButton(
+                PlayerCardIconButton(
                     icon = Icons.Rounded.ScreenLockLandscape,
                     contentDescription = "Trancar ecrã",
-                    onClick = onLock,
-                    size = 42.dp,
-                    iconSize = 23.dp,
-                    background = Color.Transparent
+                    onClick = onLock
                 )
             }
         }
@@ -2869,7 +2904,8 @@ private fun PlayerIconButton(
     iconSize: Dp = 26.dp,
     background: Color = Color.Black.copy(alpha = 0.32f),
     enabled: Boolean = true,
-    active: Boolean = false
+    active: Boolean = false,
+    borderColor: Color? = null
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -2887,6 +2923,13 @@ private fun PlayerIconButton(
             }
             .clip(CircleShape)
             .background(if (active) Color.White.copy(alpha = 0.22f) else background)
+            .then(
+                if (borderColor != null) {
+                    Modifier.border(1.dp, borderColor, CircleShape)
+                } else {
+                    Modifier
+                }
+            )
             .clickable(
                 enabled = enabled,
                 interactionSource = interaction,
@@ -2905,41 +2948,33 @@ private fun PlayerIconButton(
 }
 
 @Composable
-private fun PlayerZoomValue(
-    zoom: Float,
-    onClick: () -> Unit
+private fun PlayerCardIconButton(
+    icon: ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    active: Boolean = false
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = tween(90),
-        label = "player-zoom-value"
+    PlayerIconButton(
+        icon = icon,
+        contentDescription = contentDescription,
+        onClick = onClick,
+        modifier = modifier,
+        size = 40.dp,
+        iconSize = 23.dp,
+        background = if (active) {
+            Color.White.copy(alpha = 0.22f)
+        } else {
+            Color.Black.copy(alpha = 0.32f)
+        },
+        enabled = enabled,
+        borderColor = if (active) {
+            Color.White.copy(alpha = 0.42f)
+        } else {
+            Color.White.copy(alpha = 0.22f)
+        }
     )
-    Box(
-        modifier = Modifier
-            .height(34.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(CircleShape)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick
-            )
-            .padding(horizontal = 4.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = "${(zoom * 100).roundToInt()}%",
-            color = Color.White.copy(alpha = 0.92f),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1
-        )
-    }
 }
 
 @Composable
@@ -3192,6 +3227,136 @@ private fun PlayerSpeedChip(
     ) {
         Text(
             text = formatPlaybackSpeed(speed),
+            color = if (selected) Color.Black else Color.White,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            fontSize = 13.sp,
+            maxLines = 1
+        )
+    }
+}
+
+private val PLAYER_ZOOM_LEVELS = listOf(1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)
+
+@Composable
+private fun PlayerZoomOverlay(
+    selectedZoom: Float,
+    onDismiss: () -> Unit,
+    onSelect: (Float) -> Unit
+) {
+    val scrimInteraction = remember { MutableInteractionSource() }
+    val panelInteraction = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.62f))
+            .clickable(
+                interactionSource = scrimInteraction,
+                indication = null,
+                onClick = onDismiss
+            )
+    ) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .widthIn(max = 600.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                .background(Color(0xFF131316))
+                .clickable(
+                    interactionSource = panelInteraction,
+                    indication = null
+                ) {}
+                .navigationBarsPadding()
+                .padding(bottom = 18.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 10.dp, top = 12.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Zoom",
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 18.sp
+                    )
+                    Text(
+                        text = "Escolhe o zoom da imagem",
+                        color = Color.White.copy(alpha = 0.62f),
+                        fontSize = 12.sp
+                    )
+                }
+                PlayerIconButton(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = "Fechar zoom",
+                    onClick = onDismiss,
+                    size = 42.dp,
+                    iconSize = 22.dp,
+                    background = Color.Transparent
+                )
+            }
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(PLAYER_ZOOM_LEVELS, key = { it.toString() }) { level ->
+                    PlayerZoomChip(
+                        level = level,
+                        selected = kotlin.math.abs(level - selectedZoom) < 0.01f,
+                        onClick = { onSelect(level) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "Também podes fazer zoom com dois dedos sobre o vídeo.",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                color = Color.White.copy(alpha = 0.58f),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlayerZoomChip(
+    level: Float,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = tween(90),
+        label = "zoom-chip-press"
+    )
+    Box(
+        modifier = Modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(CircleShape)
+            .background(if (selected) Color.White else Color.White.copy(alpha = 0.08f))
+            .border(
+                width = 1.dp,
+                color = if (selected) Color.White else Color.White.copy(alpha = 0.18f),
+                shape = CircleShape
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = 18.dp, vertical = 9.dp)
+    ) {
+        Text(
+            text = "${(level * 100).roundToInt()}%",
             color = if (selected) Color.Black else Color.White,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             fontSize = 13.sp,

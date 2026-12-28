@@ -13,6 +13,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -139,6 +141,8 @@ import com.xcreenflix.app.data.HistoryStore
 import com.xcreenflix.app.data.HomeRepository
 import com.xcreenflix.app.data.HomeSectionSpec
 import com.xcreenflix.app.data.MediaItem
+import com.xcreenflix.app.data.WatchProgressEntry
+import com.xcreenflix.app.data.WatchProgressStore
 import com.xcreenflix.app.data.homeSectionSpecs
 import com.xcreenflix.app.ui.theme.XfGold
 import com.xcreenflix.app.ui.theme.XfMuted
@@ -177,8 +181,11 @@ fun HomeRoute(
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var showGenres by rememberSaveable { mutableStateOf(false) }
     var showPedidos by rememberSaveable { mutableStateOf(false) }
+    var showContinueAll by rememberSaveable { mutableStateOf(false) }
     var returnToHistory by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
+    val progressFlow = remember(context) { WatchProgressStore.entries(context) }
+    val watchProgress by progressFlow.collectAsStateWithLifecycle()
     var historyItems by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     val allSection = allSectionId?.let { id -> homeSectionSpecs.firstOrNull { it.id == id } }
     val openDetailFrom: (MediaItem, Boolean) -> Unit = { item, fromHistory ->
@@ -366,6 +373,14 @@ fun HomeRoute(
                     },
                     onItemClick = { openDetail(it) },
                     onEpisodeClick = openEpisodeOptions,
+                    continueWatching = watchProgress,
+                    onContinueClick = { entry ->
+                        episodePlaybackRequest = entry.toPlaybackRequest()
+                    },
+                    onContinueRemove = { entry ->
+                        WatchProgressStore.remove(context, entry.mediaKey)
+                    },
+                    onContinueSeeAll = { showContinueAll = true },
                     searchActive = searchOpen,
                     searchQuery = searchQuery,
                     onSearchClick = {
@@ -414,6 +429,32 @@ fun HomeRoute(
                         )
                     }
                 }
+                AnimatedVisibility(
+                    visible = showContinueAll,
+                    enter = slideInHorizontally(
+                        initialOffsetX = { it },
+                        animationSpec = tween(340, easing = FastOutSlowInEasing)
+                    ) + fadeIn(tween(220)),
+                    exit = slideOutHorizontally(
+                        targetOffsetX = { it },
+                        animationSpec = tween(280, easing = FastOutSlowInEasing)
+                    ) + fadeOut(tween(180)),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    ContinueWatchingScreen(
+                        entries = watchProgress,
+                        onBack = { showContinueAll = false },
+                        onEntryClick = { entry ->
+                            episodePlaybackRequest = entry.toPlaybackRequest()
+                        },
+                        onEntryRemove = { entry ->
+                            WatchProgressStore.remove(context, entry.mediaKey)
+                        },
+                        onClearAll = {
+                            WatchProgressStore.clear(context)
+                        }
+                    )
+                }
                 EpisodeOptionsHost(
                     item = episodeOptionsItem,
                     onDismiss = { episodeOptionsItem = null },
@@ -447,6 +488,10 @@ fun HomeScreen(
     onOpenSectionAll: (HomeSectionSpec) -> Unit = {},
     onItemClick: (MediaItem) -> Unit = {},
     onEpisodeClick: (MediaItem) -> Unit = onItemClick,
+    continueWatching: List<WatchProgressEntry> = emptyList(),
+    onContinueClick: (WatchProgressEntry) -> Unit = {},
+    onContinueRemove: (WatchProgressEntry) -> Unit = {},
+    onContinueSeeAll: () -> Unit = {},
     searchActive: Boolean = false,
     searchQuery: String = "",
     onSearchClick: () -> Unit = {},
@@ -590,6 +635,19 @@ fun HomeScreen(
                             pullProvider = { pull },
                             refreshSignal = refreshSignal
                         )
+                    }
+                }
+
+                if (continueWatching.isNotEmpty()) {
+                    item(key = "continuar-assistindo") {
+                        Box(Modifier.graphicsLayer { translationY = pull }) {
+                            ContinueWatchingRow(
+                                entries = continueWatching,
+                                onEntryClick = onContinueClick,
+                                onEntryRemove = onContinueRemove,
+                                onSeeAll = onContinueSeeAll
+                            )
+                        }
                     }
                 }
 
