@@ -134,7 +134,8 @@ fun DetailRoute(
     item: MediaItem,
     onBack: () -> Unit,
     onOpenDetail: (MediaItem) -> Unit = {},
-    onSeeAllRecommendations: (RecommendationsSpec) -> Unit = {}
+    onSeeAllRecommendations: (RecommendationsSpec) -> Unit = {},
+    onDetailLoaded: (MediaItem) -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
@@ -173,6 +174,7 @@ fun DetailRoute(
         try {
             val loaded = repository.loadDetails(item)
             detail = loaded
+            onDetailLoaded(loaded.item)
             val initial = loaded.defaultSeason ?: loaded.seasons.firstOrNull()?.number
             val saved = runCatching { seasonPrefs.getInt(item.id.toString(), -1) }.getOrDefault(-1)
             val chosen = loaded.seasons.firstOrNull { it.number == saved }?.number ?: initial

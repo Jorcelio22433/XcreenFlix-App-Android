@@ -160,6 +160,33 @@ import kotlinx.coroutines.launch
 // TELA INICIAL
 // ============================================================
 
+private fun MediaItem.isEpisodeEntry(): Boolean =
+    episodeCode != null ||
+        episodeLabel != null ||
+        episodeStillPath != null ||
+        seasonNumber != null ||
+        episodeNumber != null
+
+private fun MediaItem.forContentDetails(): MediaItem {
+    if (!isEpisodeEntry()) return this
+    return copy(
+        id = slug?.toIntOrNull() ?: id,
+        overview = "",
+        posterPath = null,
+        backdropPath = null,
+        rating = 0.0,
+        year = null,
+        episodeCode = null,
+        episodeLabel = null,
+        episodeStillPath = null,
+        seasonNumber = null,
+        episodeNumber = null,
+        audios = emptyList(),
+        audiosChecked = false,
+        availableAt = null
+    )
+}
+
 @Composable
 fun HomeRoute(
     viewModel: HomeViewModel = viewModel()
@@ -184,20 +211,19 @@ fun HomeRoute(
     var showContinueAll by rememberSaveable { mutableStateOf(false) }
     var returnToHistory by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val repository = remember { HomeRepository() }
     val progressFlow = remember(context) { WatchProgressStore.entries(context) }
     val watchProgress by progressFlow.collectAsStateWithLifecycle()
     var historyItems by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     val allSection = allSectionId?.let { id -> homeSectionSpecs.firstOrNull { it.id == id } }
     val openDetailFrom: (MediaItem, Boolean) -> Unit = { item, fromHistory ->
-        HistoryStore.add(context, item)
-        historyItems = HistoryStore.load(context)
+        val detailItem = if (item.isEpisodeEntry()) item.forContentDetails() else item
         returnToHistory = fromHistory
-        detailStack = detailStack + item
+        detailStack = detailStack + detailItem
     }
     val openDetail: (MediaItem) -> Unit = { item -> openDetailFrom(item, false) }
     val openEpisodeOptions: (MediaItem) -> Unit = { item ->
-        HistoryStore.add(context, item)
-        historyItems = HistoryStore.load(context)
         episodeOptionsItem = item
     }
 
@@ -234,6 +260,10 @@ fun HomeRoute(
                     key(index, stackItem.slug ?: stackItem.id) {
                         DetailRoute(
                             item = stackItem,
+                            onDetailLoaded = { loadedItem ->
+                                HistoryStore.add(context, loadedItem)
+                                historyItems = HistoryStore.load(context)
+                            },
                             onBack = {
                                 if (detailStack.size > 1) {
                                     detailStack = detailStack.dropLast(1)
@@ -461,6 +491,14 @@ fun HomeRoute(
                     onWatch = { request ->
                         episodeOptionsItem = null
                         episodePlaybackRequest = request
+                        val contentItem = request.item.forContentDetails()
+                        scope.launch {
+                            val historyItem = runCatching {
+                                repository.loadDetails(contentItem).item
+                            }.getOrNull() ?: contentItem
+                            HistoryStore.add(context, historyItem)
+                            historyItems = HistoryStore.load(context)
+                        }
                     },
                     onDownload = { request ->
                         episodeOptionsItem = null

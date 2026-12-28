@@ -939,56 +939,69 @@ private fun ServerOptionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .height(72.dp)
             .then(motion)
-            .clip(RoundedCornerShape(28.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.14f),
-                        Color.White.copy(alpha = 0.04f),
-                        Color.White.copy(alpha = 0.10f)
-                    )
-                )
-            )
-            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF28262F))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(16.dp))
             .clickable(onClick = animatedClick)
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF36343F)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+        Spacer(Modifier.width(12.dp))
         Text(
             text = label,
             color = Color.White,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Normal,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         if (!badge.isNullOrBlank()) {
-            val shape = RoundedCornerShape(50)
+            val shape = RoundedCornerShape(6.dp)
             val color = when (badge.uppercase()) {
-                "DUB" -> Color(0xFF7BD36B)
-                "LEG" -> Color(0xFF4FD1C5)
-                else -> Color.White.copy(alpha = 0.84f)
+                "DUB" -> Color(0xFF42A83A)
+                "LEG" -> Color(0xFF00A9E0)
+                else -> Color.White.copy(alpha = 0.16f)
             }
             Text(
                 text = badge,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.sp,
-                    lineHeight = 10.sp,
+                    fontSize = 10.sp,
+                    lineHeight = 11.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.3.sp
                 ),
-                color = color,
+                color = Color.White,
                 maxLines = 1,
                 modifier = Modifier
                     .clip(shape)
-                    .background(color.copy(alpha = 0.12f))
-                    .border(1.dp, color.copy(alpha = 0.62f), shape)
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .background(color)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
             )
+            Spacer(Modifier.width(8.dp))
         }
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(24.dp)
+        )
     }
 }
 
@@ -1063,7 +1076,7 @@ private fun DownloadAppChoiceSheet(
                         contentDescription = "Baixar pelo app",
                         modifier = Modifier
                             .size(30.dp)
-                            .clip(RoundedCornerShape(9.dp))
+                            .clip(CircleShape)
                     )
                 },
                 onClick = {}
@@ -1089,8 +1102,8 @@ private fun DownloadOptionIcon(app: DownloadApp) {
         painter = painterResource(app.iconRes),
         contentDescription = app.label,
         modifier = Modifier
-            .size(34.dp)
-            .clip(RoundedCornerShape(9.dp))
+            .size(30.dp)
+            .clip(CircleShape)
     )
 }
 
@@ -1215,7 +1228,7 @@ private fun PlayerChoiceSheet(
                         contentDescription = "Player Interno",
                         modifier = Modifier
                             .size(30.dp)
-                            .clip(RoundedCornerShape(9.dp))
+                            .clip(CircleShape)
                     )
                 },
                 onClick = onInternal
@@ -1228,14 +1241,16 @@ private fun PlayerChoiceSheet(
                     Box(
                         modifier = Modifier
                             .size(30.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(Color(0xFF0B0B0D)),
+                            .clip(CircleShape)
+                            .background(Color(0xFFF4F4F4)),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
                             painter = painterResource(R.drawable.vlc_icon),
                             contentDescription = "VLC",
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
                         )
                     }
                 },
@@ -1251,7 +1266,7 @@ private fun PlayerChoiceSheet(
                         contentDescription = "Web Cast",
                         modifier = Modifier
                             .size(30.dp)
-                            .clip(RoundedCornerShape(9.dp))
+                            .clip(CircleShape)
                     )
                 },
                 onClick = onWebCast
@@ -1282,29 +1297,30 @@ private fun PlayerOptionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .height(72.dp)
             .then(motion)
-            .clip(RoundedCornerShape(28.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.14f),
-                        Color.White.copy(alpha = 0.04f),
-                        Color.White.copy(alpha = 0.10f)
-                    )
-                )
-            )
-            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF28262F))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(16.dp))
             .clickable(onClick = animatedClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        icon()
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF36343F)),
+            contentAlignment = Alignment.Center
+        ) {
+            icon()
+        }
         Spacer(Modifier.width(14.dp))
         Text(
             text = label,
             color = Color.White,
             fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f)
         )
         Icon(
@@ -2565,11 +2581,24 @@ private fun PlayerArtworkBackdrop(
     }
 }
 
+private fun Modifier.blockPlayerTouches(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            awaitPointerEvent().changes.forEach { it.consume() }
+        }
+    }
+}
+
 @Composable
 private fun PlayerLoadingOverlay(
     onBack: () -> Unit
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .blockPlayerTouches()
+        )
         PlayerIconButton(
             icon = Icons.AutoMirrored.Rounded.ArrowBack,
             contentDescription = "Fechar player",
@@ -2607,6 +2636,11 @@ private fun PlayerErrorOverlay(
     onEpisodes: (() -> Unit)?
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .blockPlayerTouches()
+        )
         PlayerIconButton(
             icon = Icons.AutoMirrored.Rounded.ArrowBack,
             contentDescription = "Fechar player",
