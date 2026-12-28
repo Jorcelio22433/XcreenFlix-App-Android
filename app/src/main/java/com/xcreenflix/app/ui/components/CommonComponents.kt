@@ -286,9 +286,11 @@ fun SectionHeader(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineSmall.copy(
+                style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.4).sp
+                    fontSize = 18.sp,
+                    lineHeight = 22.sp,
+                    letterSpacing = (-0.2).sp
                 ),
                 color = XfText,
                 maxLines = 1,
@@ -297,7 +299,10 @@ fun SectionHeader(
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp
+                    ),
                     color = XfMuted,
                     modifier = Modifier.padding(top = 2.dp),
                     maxLines = 1,
@@ -315,14 +320,14 @@ fun SectionHeader(
             ) {
                 Text(
                     text = "Ver tudo",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
                     color = Color.White
                 )
                 Icon(
                     imageVector = Icons.Rounded.ChevronRight,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(17.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
