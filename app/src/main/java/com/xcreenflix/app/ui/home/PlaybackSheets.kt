@@ -181,8 +181,6 @@ fun PlaybackHost(
 ) {
     val activeRequest = request ?: return
     val context = LocalContext.current
-    val webCastMissing = request.startWithWebCast &&
-        !isAppInstalled(context, DownloadApp.WEB_CAST.packages)
     val repository = remember { HomeRepository() }
     var loading by remember(request) { mutableStateOf(request.prefetchedSources.isEmpty()) }
     var error by remember(request) { mutableStateOf(false) }
@@ -203,10 +201,6 @@ fun PlaybackHost(
 
     LaunchedEffect(request, retryToken) {
         val current = request ?: return@LaunchedEffect
-        if (webCastMissing) {
-            loading = false
-            return@LaunchedEffect
-        }
         if (current.prefetchedSources.isNotEmpty() && retryToken == 0) {
             loading = false
             error = false
@@ -236,16 +230,6 @@ fun PlaybackHost(
         }
     }
 
-    if (webCastMissing) {
-        AppRequiredDialog(
-            app = DownloadApp.WEB_CAST,
-            onDismiss = onClose,
-            onInstall = { openPlayStore(context, DownloadApp.WEB_CAST) },
-            onTelegram = { openTelegramSupport(context) }
-        )
-        return
-    }
-
     val playing = playingSource
     if (playing != null) {
         InternalPlayerScreen(
@@ -265,7 +249,13 @@ fun PlaybackHost(
                 CastChoiceSheet(
                     title = activeRequest.displayTitle,
                     onDismiss = onClose,
-                    onWebCast = { selectedPlayer = PlayerType.WEB_CAST }
+                    onWebCast = {
+                        if (isAppInstalled(context, DownloadApp.WEB_CAST.packages)) {
+                            selectedPlayer = PlayerType.WEB_CAST
+                        } else {
+                            missingApp = DownloadApp.WEB_CAST
+                        }
+                    }
                 )
             } else {
                 PlayerChoiceSheet(

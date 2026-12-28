@@ -25,10 +25,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.RepeatMode
 import kotlinx.coroutines.delay
 import androidx.compose.animation.core.tween
@@ -314,6 +316,9 @@ fun DetailRoute(
                             displayTitle = request.displayTitle
                         )
                     },
+                    onContinueClick = {
+                        progressEntry?.let { playbackRequest = it.toPlaybackRequest() }
+                    },
                     onRefresh = {
                         // atualiza em silêncio, sem voltar à tela de carregamento
                         runCatching { repository.loadDetails(item) }.onSuccess { detail = it }
@@ -534,6 +539,7 @@ private fun DetailScreen(
     onPlayClick: (MediaItem?) -> Unit,
     onCastClick: (MediaItem?) -> Unit,
     onDownloadClick: (MediaItem?) -> Unit,
+    onContinueClick: () -> Unit = {},
     onRefresh: suspend () -> Unit = {},
     onItemClick: (MediaItem) -> Unit = {},
     onSeeAllRecommendations: () -> Unit = {}
@@ -619,6 +625,7 @@ private fun DetailScreen(
     }
     val hasCrew = crew.isNotEmpty()
     val hasRecommendations = recommendations.isNotEmpty()
+    val resumeProgress = progressEntry?.progress?.coerceIn(0f, 1f)?.takeIf { it > 0f }
 
     LaunchedEffect(selectedPerson, personRetry) {
         val person = selectedPerson ?: return@LaunchedEffect
@@ -771,6 +778,13 @@ private fun DetailScreen(
                     onClick = { onDownloadClick(null) }
                 )
             }
+
+            if (resumeProgress != null) {
+                ContinueWatchingButton(
+                    progress = resumeProgress,
+                    onClick = onContinueClick
+                )
+            }
         }
 
         selectedPerson?.let { person ->
@@ -873,6 +887,68 @@ private fun SheetShimmer(
             }
         } else {
             content()
+        }
+    }
+}
+
+@Composable
+private fun ContinueWatchingButton(
+    progress: Float,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = tween(500),
+        label = "continueProgress"
+    )
+    Box(
+        modifier = modifier
+            .size(52.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokePx = 3.dp.toPx()
+            val arcSize = Size(
+                width = size.width - strokePx,
+                height = size.height - strokePx
+            )
+            val topLeft = Offset(strokePx / 2f, strokePx / 2f)
+            drawArc(
+                color = Color.White.copy(alpha = 0.22f),
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = Color.White,
+                startAngle = -90f,
+                sweepAngle = 360f * animatedProgress,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF2A2A2F))
+                .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = "Continuar assistindo",
+                tint = Color.White,
+                modifier = Modifier.size(24.dp)
+            )
         }
     }
 }
