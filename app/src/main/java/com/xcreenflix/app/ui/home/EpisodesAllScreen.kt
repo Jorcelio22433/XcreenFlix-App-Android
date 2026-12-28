@@ -79,7 +79,9 @@ import com.xcreenflix.app.data.EpisodesPage
 import com.xcreenflix.app.data.HomeRepository
 import com.xcreenflix.app.data.MediaItem
 import com.xcreenflix.app.ui.components.ShimmerBox
+import com.xcreenflix.app.ui.theme.XfGold
 import com.xcreenflix.app.ui.theme.XfMuted
+import com.xcreenflix.app.ui.theme.XfOnGold
 import com.xcreenflix.app.ui.theme.XfRed
 import com.xcreenflix.app.ui.theme.XfSurface
 import kotlin.math.PI
@@ -569,7 +571,7 @@ private fun ListAudioBadge(
 ) {
     val background = when (label) {
         "DUB" -> Color(0xFF26735A)
-        "LEG" -> Color(0xFFB87324)
+        "LEG" -> Color(0xFF3F4E63)
         else -> Color(0xFF3A3A3F)
     }
     Text(
@@ -745,8 +747,8 @@ internal fun ColumnScope.EpisodesAllError(onRetry: () -> Unit) {
         Button(
             onClick = onRetry,
             colors = ButtonDefaults.buttonColors(
-                containerColor = XfRed,
-                contentColor = Color.White
+                containerColor = XfGold,
+                contentColor = XfOnGold
             ),
             shape = RoundedCornerShape(50)
         ) {

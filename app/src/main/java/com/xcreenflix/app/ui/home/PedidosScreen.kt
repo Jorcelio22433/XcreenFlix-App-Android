@@ -1548,7 +1548,7 @@ private fun PedidoErrorBubble(
             modifier = Modifier
                 .weight(1f)
                 .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF0E0A0A))
+                .background(Color(0xFF151518))
                 .border(1.dp, XfRed.copy(alpha = 0.20f), RoundedCornerShape(16.dp))
                 .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {

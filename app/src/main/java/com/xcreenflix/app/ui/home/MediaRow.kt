@@ -325,7 +325,7 @@ private fun audioLabel(audio: String): String = when (audio.lowercase()) {
 private fun EpisodeBadge(label: String) {
     val background = when (label) {
         "DUB" -> Color(0xFF1F7A5A)
-        "LEG" -> Color(0xFF8A6A22)
+        "LEG" -> Color(0xFF3F4E63)
         else -> Color(0xFF3A3A3F)
     }
     Text(

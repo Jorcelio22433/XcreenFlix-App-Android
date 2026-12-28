@@ -261,7 +261,7 @@ private fun HeroMetaPill(
     Row(
         modifier = Modifier
             .clip(shape)
-            .background(if (highlighted) Color(0xB31C1508) else Color(0x99000000))
+            .background(if (highlighted) Color(0xB324242B) else Color(0x99000000))
             .border(
                 width = 1.dp,
                 color = if (highlighted) XfGold.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.14f),

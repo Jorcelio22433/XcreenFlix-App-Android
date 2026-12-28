@@ -1002,22 +1002,22 @@ private fun OfflineRadar(modifier: Modifier = Modifier) {
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val c = center
-            val red = Color(0xFFFF4047)
-            val deepRed = Color(0xFF8E1B23)
+            val light = Color(0xFFE4E4EA)
+            val mid = Color(0xFF6B6B75)
             val centerRadius = 42.dp.toPx()
 
             drawCircle(
-                color = Color(0xFF20070A),
+                color = Color(0xFF1A1A1F),
                 radius = 50.dp.toPx(),
                 center = c
             )
             drawCircle(
-                color = Color(0xFF350B10),
+                color = Color(0xFF25252B),
                 radius = centerRadius,
                 center = c
             )
             drawCircle(
-                color = deepRed,
+                color = mid,
                 radius = centerRadius,
                 center = c,
                 style = Stroke(width = 2.5.dp.toPx())
@@ -1035,9 +1035,9 @@ private fun OfflineRadar(modifier: Modifier = Modifier) {
                     val radius = radiusDp.dp.toPx()
                     drawArc(
                         color = if (index % 2 == 0) {
-                            red.copy(alpha = 0.9f)
+                            light.copy(alpha = 0.9f)
                         } else {
-                            deepRed.copy(alpha = 0.9f)
+                            mid.copy(alpha = 0.9f)
                         },
                         startAngle = start,
                         sweepAngle = sweep,
@@ -1060,7 +1060,7 @@ private fun OfflineRadar(modifier: Modifier = Modifier) {
                     val radians = Math.toRadians(angle.toDouble())
                     val radius = radiusDp.dp.toPx()
                     drawCircle(
-                        color = red,
+                        color = light,
                         radius = dotDp.dp.toPx(),
                         center = Offset(
                             c.x + (radius * cos(radians)).toFloat(),
@@ -1074,7 +1074,7 @@ private fun OfflineRadar(modifier: Modifier = Modifier) {
         Icon(
             imageVector = Icons.Rounded.Warning,
             contentDescription = null,
-            tint = Color(0xFFFF4A50),
+            tint = Color(0xFFE4E4EA),
             modifier = Modifier.size(42.dp)
         )
     }

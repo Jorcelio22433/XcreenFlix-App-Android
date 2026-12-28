@@ -119,6 +119,7 @@ import com.xcreenflix.app.data.MediaItem
 import com.xcreenflix.app.ui.components.ShimmerBox
 import com.xcreenflix.app.ui.theme.XfGold
 import com.xcreenflix.app.ui.theme.XfMuted
+import com.xcreenflix.app.ui.theme.XfOnGold
 import com.xcreenflix.app.ui.theme.XfRed
 import com.xcreenflix.app.ui.theme.XfSurface
 import kotlinx.coroutines.CancellationException
@@ -233,7 +234,8 @@ fun DetailRoute(
                     item = target,
                     season = seasonNumber,
                     episode = episodeNumber,
-                    displayTitle = displayTitle
+                    displayTitle = displayTitle,
+                    seasons = if (isSeries) loaded.seasons else emptyList()
                 )
             }
             Box(modifier = Modifier.fillMaxSize()) {
@@ -442,8 +444,8 @@ private fun DetailErrorScreen(
                     scaleY = pulse
                 },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = XfRed,
-                    contentColor = Color.White
+                    containerColor = XfGold,
+                    contentColor = XfOnGold
                 ),
                 shape = RoundedCornerShape(50)
             ) {
@@ -1526,8 +1528,8 @@ private fun EpisodesFullScreen(
                     Button(
                         onClick = onRetry,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = XfRed,
-                            contentColor = Color.White
+                            containerColor = XfGold,
+                            contentColor = XfOnGold
                         ),
                         shape = RoundedCornerShape(50)
                     ) {
