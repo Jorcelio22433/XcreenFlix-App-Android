@@ -229,8 +229,11 @@ fun DetailRoute(
     when {
         detail != null -> {
             val loaded = detail!!
-            val progressEntry = progressEntries.firstOrNull {
+            val itemProgressEntries = progressEntries.filter {
                 it.mediaKey == WatchProgressStore.keyOf(loaded.item)
+            }
+            val progressEntry = itemProgressEntries.firstOrNull {
+                !it.completed && it.progress < 0.96f
             }
             fun buildRequest(episode: MediaItem?): PlaybackRequest {
                 val target = loaded.item
@@ -243,8 +246,14 @@ fun DetailRoute(
                 } else {
                     target.title
                 }
-                val resumePosition = progressEntry
-                    ?.takeIf { it.matchesEpisode(seasonNumber, episodeNumber) }
+                val resumePosition = itemProgressEntries
+                    .firstOrNull { it.matchesEpisode(seasonNumber, episodeNumber) }
+                    ?.takeIf {
+                        !it.completed &&
+                            it.positionMs >= 1000L &&
+                            it.positionMs < it.durationMs - 5000L &&
+                            it.progress < 0.96f
+                    }
                     ?.positionMs
                     ?: 0L
                 return PlaybackRequest(
@@ -266,7 +275,7 @@ fun DetailRoute(
                     seasonEpisodes = seasonEpisodes,
                     seasonLoading = seasonLoading,
                     seasonError = seasonError,
-                    progressEntry = progressEntry,
+                    progressEntries = itemProgressEntries,
                     playbackActive = playbackRequest != null,
                     downloadActive = downloadRequest != null,
                     onSelectSeason = { number ->
@@ -528,7 +537,7 @@ private fun DetailScreen(
     selectedSeason: Int?,
     seasonEpisodes: List<MediaItem>,
     seasonLoading: Boolean,
-    progressEntry: WatchProgressEntry? = null,
+    progressEntries: List<WatchProgressEntry> = emptyList(),
     playbackActive: Boolean,
     downloadActive: Boolean,
     seasonError: Boolean,
@@ -625,6 +634,9 @@ private fun DetailScreen(
     }
     val hasCrew = crew.isNotEmpty()
     val hasRecommendations = recommendations.isNotEmpty()
+    val progressEntry = remember(progressEntries) {
+        progressEntries.firstOrNull { !it.completed && it.progress < 0.96f }
+    }
     val resumeProgress = progressEntry?.progress?.coerceIn(0f, 1f)?.takeIf { it > 0f }
 
     LaunchedEffect(selectedPerson, personRetry) {
@@ -854,7 +866,7 @@ private fun DetailScreen(
             seriesAudios = detail.item.audios,
             loading = seasonLoading,
             error = seasonError,
-            progressEntry = progressEntry,
+            progressEntries = progressEntries,
             listState = episodesListState,
             onBack = { showEpisodes = false },
             onRetry = onRetrySeason,
@@ -1547,7 +1559,7 @@ private fun EpisodesFullScreen(
     seriesAudios: List<String>,
     loading: Boolean,
     error: Boolean,
-    progressEntry: WatchProgressEntry? = null,
+    progressEntries: List<WatchProgressEntry> = emptyList(),
     listState: LazyListState,
     onBack: () -> Unit,
     onRetry: () -> Unit,
@@ -1670,20 +1682,21 @@ private fun EpisodesFullScreen(
                         items = episodes,
                         key = { index, episode -> "ep-${episode.id}-$index" }
                     ) { index, episode ->
+                        val episodeProgress = progressEntries
+                            .firstOrNull {
+                                it.matchesEpisode(
+                                    episode.seasonNumber,
+                                    episode.episodeNumber
+                                )
+                            }
+                            ?.progress
+                            ?: 0f
                         EpisodeListCard(
                             item = episode,
                             index = index,
                             series = series,
                             seriesAudios = seriesAudios,
-                            progress = progressEntry
-                                ?.takeIf {
-                                    it.matchesEpisode(
-                                        episode.seasonNumber,
-                                        episode.episodeNumber
-                                    )
-                                }
-                                ?.progress
-                                ?: 0f,
+                            progress = episodeProgress,
                             onClick = { onPlay(episode) },
                             onCast = { onCast(episode) },
                             onDownload = { onDownload(episode) }

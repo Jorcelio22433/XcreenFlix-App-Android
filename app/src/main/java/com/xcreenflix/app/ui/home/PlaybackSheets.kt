@@ -162,7 +162,7 @@ fun WatchProgressEntry.toPlaybackRequest(): PlaybackRequest = PlaybackRequest(
     episode = episodeNumber,
     displayTitle = playbackTitle,
     artworkUrl = artworkUrl,
-    startPositionMs = positionMs,
+    startPositionMs = if (completed) 0L else positionMs,
     autoPlayInternal = true
 )
 
@@ -193,6 +193,7 @@ fun PlaybackHost(
         mutableStateOf(
             when {
                 request.autoPlayInternal -> PlayerType.INTERNAL
+                request.startWithWebCast -> PlayerType.WEB_CAST
                 else -> null
             }
         )
@@ -245,19 +246,7 @@ fun PlaybackHost(
 
     if (sources.isNotEmpty()) {
         when (selectedPlayer) {
-            null -> if (request.startWithWebCast) {
-                CastChoiceSheet(
-                    title = activeRequest.displayTitle,
-                    onDismiss = onClose,
-                    onWebCast = {
-                        if (isAppInstalled(context, DownloadApp.WEB_CAST.packages)) {
-                            selectedPlayer = PlayerType.WEB_CAST
-                        } else {
-                            missingApp = DownloadApp.WEB_CAST
-                        }
-                    }
-                )
-            } else {
+            null -> {
                 PlayerChoiceSheet(
                     title = activeRequest.displayTitle,
                     onDismiss = onClose,
@@ -2197,7 +2186,7 @@ private fun InternalPlayerScreen(
                                     isPlaying = false
                                     buffering = false
                                     ended = true
-                                    WatchProgressStore.complete(context, request.item)
+                                    WatchProgressStore.complete(context, request.item, currentSeason, currentEpisode)
                                     locked = false
                                     unlockVisible = false
                                     showSpeedPicker = false

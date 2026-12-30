@@ -9,6 +9,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+private fun entryKeyOf(mediaKey: String, seasonNumber: Int?, episodeNumber: Int?): String =
+    if (seasonNumber != null || episodeNumber != null) {
+        "$mediaKey|s${seasonNumber ?: -1}|e${episodeNumber ?: -1}"
+    } else {
+        mediaKey
+    }
+
 data class WatchProgressEntry(
     val mediaKey: String,
     val item: MediaItem,
@@ -17,13 +24,17 @@ data class WatchProgressEntry(
     val artworkUrl: String? = null,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
-    val updatedAt: Long = 0L
+    val updatedAt: Long = 0L,
+    val completed: Boolean = false
 ) {
+    val entryKey: String
+        get() = entryKeyOf(mediaKey, seasonNumber, episodeNumber)
+
     val progress: Float
-        get() = if (durationMs > 0L) {
-            (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-        } else {
-            0f
+        get() = when {
+            completed -> 1f
+            durationMs > 0L -> (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+            else -> 0f
         }
 
     val episodeLabel: String?
@@ -120,17 +131,14 @@ object WatchProgressStore {
         val key = keyOf(parent)
         val position = positionMs.coerceIn(0L, durationMs)
         val fraction = position.toFloat() / durationMs.toFloat()
-        if (position >= durationMs - COMPLETION_WINDOW_MS || fraction >= 0.96f) {
-            removeLocked(context.applicationContext, key)
-            return
-        }
-        if (position < MIN_POSITION_MS) return
+        val completed = position >= durationMs - COMPLETION_WINDOW_MS || fraction >= 0.96f
+        if (!completed && position < MIN_POSITION_MS) return
 
-        val existing = _entries.value.firstOrNull { it.mediaKey == key }
-        val sameEpisode = existing != null &&
-            existing.matchesEpisode(seasonNumber, episodeNumber)
+        val existing = _entries.value.firstOrNull {
+            it.mediaKey == key && it.matchesEpisode(seasonNumber, episodeNumber)
+        }
         val artwork = artworkUrl?.takeIf { it.isNotBlank() }
-            ?: if (sameEpisode) existing?.artworkUrl else null
+            ?: existing?.artworkUrl
             ?: parent.episodeStillUrl
             ?: parent.backdropUrl
             ?: parent.posterUrl
@@ -141,11 +149,13 @@ object WatchProgressStore {
             seasonNumber = seasonNumber,
             episodeNumber = episodeNumber,
             artworkUrl = artwork,
-            positionMs = position,
+            positionMs = if (completed) durationMs else position,
             durationMs = durationMs,
-            updatedAt = System.currentTimeMillis()
+            updatedAt = System.currentTimeMillis(),
+            completed = completed
         )
-        _entries.value = (listOf(entry) + _entries.value.filterNot { it.mediaKey == key })
+        _entries.value = (listOf(entry) + _entries.value.filterNot { it.entryKey == entry.entryKey })
+            .sortedByDescending { it.updatedAt }
             .take(LIMIT)
         persist(context.applicationContext)
     }
@@ -157,8 +167,43 @@ object WatchProgressStore {
     }
 
     @Synchronized
-    fun complete(context: Context, parent: MediaItem) {
-        remove(context, keyOf(parent))
+    fun remove(context: Context, entry: WatchProgressEntry) {
+        ensureLoaded(context)
+        removeEntryLocked(context.applicationContext, entry.entryKey)
+    }
+
+    @Synchronized
+    fun complete(
+        context: Context,
+        parent: MediaItem,
+        seasonNumber: Int? = null,
+        episodeNumber: Int? = null
+    ) {
+        ensureLoaded(context)
+        val key = keyOf(parent)
+        val existing = _entries.value.firstOrNull {
+            it.mediaKey == key && it.matchesEpisode(seasonNumber, episodeNumber)
+        }
+        val now = System.currentTimeMillis()
+        val completedEntry = existing?.copy(
+            positionMs = existing.durationMs.coerceAtLeast(1L),
+            updatedAt = now,
+            completed = true
+        ) ?: WatchProgressEntry(
+            mediaKey = key,
+            item = parent,
+            seasonNumber = seasonNumber,
+            episodeNumber = episodeNumber,
+            artworkUrl = parent.episodeStillUrl ?: parent.backdropUrl ?: parent.posterUrl,
+            positionMs = 1L,
+            durationMs = 1L,
+            updatedAt = now,
+            completed = true
+        )
+        _entries.value = (listOf(completedEntry) + _entries.value.filterNot {
+            it.entryKey == completedEntry.entryKey
+        }).sortedByDescending { it.updatedAt }.take(LIMIT)
+        persist(context.applicationContext)
     }
 
     @Synchronized
@@ -176,11 +221,12 @@ object WatchProgressStore {
         episode: Int?
     ): Long {
         ensureLoaded(context)
-        val entry = _entries.value.firstOrNull { it.mediaKey == keyOf(parent) }
-            ?: return 0L
-        if (!entry.matchesEpisode(season, episode)) return 0L
+        val entry = _entries.value.firstOrNull {
+            it.mediaKey == keyOf(parent) && it.matchesEpisode(season, episode)
+        } ?: return 0L
         val remaining = entry.durationMs - entry.positionMs
-        if (entry.positionMs < MIN_POSITION_MS ||
+        if (entry.completed ||
+            entry.positionMs < MIN_POSITION_MS ||
             remaining <= COMPLETION_WINDOW_MS ||
             entry.progress >= 0.96f
         ) {
@@ -192,6 +238,14 @@ object WatchProgressStore {
     private fun removeLocked(context: Context, mediaKey: String) {
         val current = _entries.value
         val filtered = current.filterNot { it.mediaKey == mediaKey }
+        if (filtered.size == current.size) return
+        _entries.value = filtered
+        persist(context)
+    }
+
+    private fun removeEntryLocked(context: Context, entryKey: String) {
+        val current = _entries.value
+        val filtered = current.filterNot { it.entryKey == entryKey }
         if (filtered.size == current.size) return
         _entries.value = filtered
         persist(context)

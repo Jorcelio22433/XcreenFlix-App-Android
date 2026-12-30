@@ -408,7 +408,7 @@ fun HomeRoute(
                         episodePlaybackRequest = entry.toPlaybackRequest()
                     },
                     onContinueRemove = { entry ->
-                        WatchProgressStore.remove(context, entry.mediaKey)
+                        WatchProgressStore.remove(context, entry)
                     },
                     onContinueSeeAll = { showContinueAll = true },
                     searchActive = searchOpen,
@@ -478,7 +478,7 @@ fun HomeRoute(
                             episodePlaybackRequest = entry.toPlaybackRequest()
                         },
                         onEntryRemove = { entry ->
-                            WatchProgressStore.remove(context, entry.mediaKey)
+                            WatchProgressStore.remove(context, entry)
                         },
                         onClearAll = {
                             WatchProgressStore.clear(context)

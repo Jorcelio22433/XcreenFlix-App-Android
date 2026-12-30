@@ -100,7 +100,7 @@ fun ContinueWatchingRow(
                 contentPadding = PaddingValues(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(entries, key = { it.mediaKey }) { entry ->
+                items(entries, key = { it.entryKey }) { entry ->
                     ContinueRowCard(
                         entry = entry,
                         onClick = { onEntryClick(entry) },
@@ -180,8 +180,9 @@ private fun ContinueRowCard(
             modifier = Modifier.padding(top = 7.dp)
         )
 
-        val secondary = entry.episodeLabel
-            ?: entry.item.year?.takeIf { it.isNotBlank() }
+        val secondary = entry.episodeLabel?.let { label ->
+            if (entry.completed) "$label • Concluído" else label
+        } ?: entry.item.year?.takeIf { it.isNotBlank() }
         if (!secondary.isNullOrBlank()) {
             Text(
                 text = secondary,
@@ -318,7 +319,7 @@ fun ContinueWatchingScreen(
                 ) {
                     gridItems(
                         items = entries,
-                        key = { it.mediaKey }
+                        key = { it.entryKey }
                     ) { entry ->
                         ContinueGridCard(
                             entry = entry,
@@ -391,8 +392,8 @@ private fun ContinueGridCard(
         targetValue = if (pressed) 0.97f else 1f,
         label = "continueGridScale"
     )
-    val enter = remember(entry.mediaKey) { Animatable(0f) }
-    LaunchedEffect(entry.mediaKey) {
+    val enter = remember(entry.entryKey) { Animatable(0f) }
+    LaunchedEffect(entry.entryKey) {
         enter.animateTo(
             targetValue = 1f,
             animationSpec = tween(
@@ -459,8 +460,9 @@ private fun ContinueGridCard(
             modifier = Modifier.padding(top = 7.dp)
         )
 
-        val secondary = entry.episodeLabel
-            ?: entry.item.year?.takeIf { it.isNotBlank() }
+        val secondary = entry.episodeLabel?.let { label ->
+            if (entry.completed) "$label • Concluído" else label
+        } ?: entry.item.year?.takeIf { it.isNotBlank() }
         if (!secondary.isNullOrBlank()) {
             Text(
                 text = secondary,
