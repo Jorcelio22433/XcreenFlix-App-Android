@@ -193,7 +193,6 @@ fun PlaybackHost(
         mutableStateOf(
             when {
                 request.autoPlayInternal -> PlayerType.INTERNAL
-                request.startWithWebCast -> PlayerType.WEB_CAST
                 else -> null
             }
         )
@@ -246,7 +245,13 @@ fun PlaybackHost(
 
     if (sources.isNotEmpty()) {
         when (selectedPlayer) {
-            null -> {
+            null -> if (request.startWithWebCast) {
+                CastChoiceSheet(
+                    title = activeRequest.displayTitle,
+                    onDismiss = onClose,
+                    onWebCast = { selectedPlayer = PlayerType.WEB_CAST }
+                )
+            } else {
                 PlayerChoiceSheet(
                     title = activeRequest.displayTitle,
                     onDismiss = onClose,
