@@ -727,7 +727,7 @@ private fun DownloadEmptyState(modifier: Modifier = Modifier) {
             Text(
                 text = "Os teus filmes e episódios baixados aparecem aqui para veres offline.",
                 style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 12sp,
+                    fontSize = 12.sp,
                     lineHeight = 17.sp
                 ),
                 color = Color.White.copy(alpha = 0.52f),
