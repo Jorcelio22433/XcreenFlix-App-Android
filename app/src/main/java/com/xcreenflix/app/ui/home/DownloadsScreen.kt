@@ -57,6 +57,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -110,9 +112,12 @@ fun DownloadsScreen(
     onPause: (DownloadEntry) -> Unit,
     onResume: (DownloadEntry) -> Unit,
     onRetry: (DownloadEntry) -> Unit,
-    onRemove: (DownloadEntry) -> Unit
+    onRemove: (DownloadEntry) -> Unit,
+    onHomeClick: () -> Unit = {},
+    onGenresClick: () -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
+    val snackbarHostState = remember { SnackbarHostState() }
     var sheetEntryId by remember { mutableStateOf<String?>(null) }
     val sheetEntry = entries.firstOrNull { it.id == sheetEntryId }
     val active = remember(entries) {
@@ -197,7 +202,11 @@ fun DownloadsScreen(
             ) { page ->
                 val list = if (page == 0) active else completed
                 if (entries.isEmpty()) {
-                    DownloadEmptyState(modifier = Modifier.fillMaxSize())
+                    DownloadEmptyState(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(bottom = 88.dp)
+                    )
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -205,7 +214,7 @@ fun DownloadsScreen(
                             start = 16.dp,
                             end = 16.dp,
                             top = 10.dp,
-                            bottom = 28.dp
+                            bottom = 128.dp
                         ),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -239,6 +248,30 @@ fun DownloadsScreen(
                 }
             }
         }
+
+        BottomNav(
+            modifier = Modifier.align(Alignment.BottomCenter),
+            selectedIndex = 2,
+            onSelect = { index ->
+                when (index) {
+                    0 -> onHomeClick()
+                    1 -> onGenresClick()
+                    2 -> {}
+                    else -> scope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar("Conta na próxima etapa.")
+                    }
+                }
+            }
+        )
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 98.dp, start = 20.dp, end = 20.dp)
+        )
 
         sheetEntry?.let { entry ->
             DownloadActionSheet(
@@ -1093,7 +1126,7 @@ fun DownloadToastOverlay(
         modifier = Modifier
             .fillMaxSize()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 24.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 104.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
         AnimatedVisibility(
