@@ -2,6 +2,9 @@ package com.xcreenflix.app.ui.home
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -14,6 +17,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,8 +36,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -50,8 +57,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -74,6 +79,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,6 +101,7 @@ private val DownloadCard = Color.White.copy(alpha = 0.055f)
 private val DownloadLine = Color.White.copy(alpha = 0.12f)
 private val DownloadAccent = Color(0xFFDCEBFF)
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DownloadsScreen(
     entries: List<DownloadEntry>,
@@ -103,13 +110,9 @@ fun DownloadsScreen(
     onPause: (DownloadEntry) -> Unit,
     onResume: (DownloadEntry) -> Unit,
     onRetry: (DownloadEntry) -> Unit,
-    onRemove: (DownloadEntry) -> Unit,
-    onHomeClick: () -> Unit = {},
-    onGenresClick: () -> Unit = {}
+    onRemove: (DownloadEntry) -> Unit
 ) {
     BackHandler(onBack = onBack)
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
     var sheetEntryId by remember { mutableStateOf<String?>(null) }
     val sheetEntry = entries.firstOrNull { it.id == sheetEntryId }
     val active = remember(entries) {
@@ -120,6 +123,9 @@ fun DownloadsScreen(
         entries.filter { it.status == DownloadStatus.COMPLETED }
             .sortedByDescending { it.updatedAt }
     }
+
+    val pagerState = rememberPagerState(pageCount = { 2 })
+    val scope = rememberCoroutineScope()
 
     Box(
         modifier = Modifier
@@ -143,117 +149,96 @@ fun DownloadsScreen(
                     description = "Voltar",
                     onClick = onBack
                 )
-                Column(
+                AnimatedContent(
+                    targetState = pagerState.currentPage,
+                    transitionSpec = {
+                        (fadeIn(tween(260)) + slideInVertically(tween(260)) { it / 3 }) togetherWith
+                            (fadeOut(tween(140)) + slideOutVertically(tween(200)) { -it / 3 })
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .padding(start = 6.dp)
-                ) {
-                    Text(
-                        text = "Downloads",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 21.sp
-                        ),
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "Os teus vídeos offline",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
-                        color = Color.White.copy(alpha = 0.5f)
-                    )
+                        .clip(RoundedCornerShape(10.dp)),
+                    label = "download-header"
+                ) { page ->
+                    Column {
+                        Text(
+                            text = if (page == 1) "Baixados" else "Downloads",
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 21.sp
+                            ),
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (page == 1) "Prontos para veres offline"
+                            else "Os teus vídeos offline",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                            color = Color.White.copy(alpha = 0.5f)
+                        )
+                    }
                 }
             }
 
-            if (entries.isEmpty()) {
-                DownloadEmptyState(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(bottom = 88.dp)
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 10.dp,
-                        bottom = 128.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    item(key = "active-header") {
-                        DownloadSectionTitle(
-                            title = "Baixando",
-                            count = active.size
-                        )
-                    }
-                    if (active.isEmpty()) {
-                        item(key = "active-empty") {
-                            DownloadSectionEmpty("Nenhum download em andamento")
-                        }
-                    } else {
-                        items(active, key = { "active-${it.id}" }) { entry ->
-                            ActiveDownloadCard(
-                                entry = entry,
-                                onMore = { sheetEntryId = entry.id },
-                                onPause = { onPause(entry) },
-                                onResume = { onResume(entry) },
-                                onRetry = { onRetry(entry) }
-                            )
-                        }
-                    }
-                    item(key = "completed-header") {
-                        DownloadSectionTitle(
-                            title = "Baixados",
-                            count = completed.size,
-                            modifier = Modifier.padding(top = 8.dp)
-                        )
-                    }
-                    if (completed.isEmpty()) {
-                        item(key = "completed-empty") {
-                            DownloadSectionEmpty("Nenhum download concluído ainda")
-                        }
-                    } else {
-                        items(completed, key = { "done-${it.id}" }) { entry ->
-                            CompletedDownloadCard(
-                                entry = entry,
-                                onPlay = { onPlay(entry) },
-                                onMore = { sheetEntryId = entry.id }
-                            )
+            DownloadTopTabs(
+                selected = pagerState.currentPage,
+                activeCount = active.size,
+                completedCount = completed.size,
+                onSelect = { page -> scope.launch { pagerState.animateScrollToPage(page) } }
+            )
+
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) { page ->
+                val list = if (page == 0) active else completed
+                if (entries.isEmpty()) {
+                    DownloadEmptyState(modifier = Modifier.fillMaxSize())
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 10.dp,
+                            bottom = 28.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (list.isEmpty()) {
+                            item(key = "empty") {
+                                DownloadSectionEmpty(
+                                    if (page == 0) "Nenhum download em andamento"
+                                    else "Nenhum download concluído ainda"
+                                )
+                            }
+                        } else {
+                            items(list, key = { it.id }) { entry ->
+                                if (page == 0) {
+                                    ActiveDownloadCard(
+                                        entry = entry,
+                                        onMore = { sheetEntryId = entry.id },
+                                        onPause = { onPause(entry) },
+                                        onResume = { onResume(entry) },
+                                        onRetry = { onRetry(entry) }
+                                    )
+                                } else {
+                                    CompletedDownloadCard(
+                                        entry = entry,
+                                        onPlay = { onPlay(entry) },
+                                        onMore = { sheetEntryId = entry.id }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
-
-        BottomNav(
-            modifier = Modifier.align(Alignment.BottomCenter),
-            selectedIndex = 2,
-            onSelect = { index ->
-                when (index) {
-                    0 -> onHomeClick()
-                    1 -> onGenresClick()
-                    2 -> {}
-                    else -> scope.launch {
-                        snackbarHostState.currentSnackbarData?.dismiss()
-                        snackbarHostState.showSnackbar("Conta na próxima etapa.")
-                    }
-                }
-            }
-        )
-
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 98.dp, start = 20.dp, end = 20.dp)
-        )
 
         sheetEntry?.let { entry ->
             DownloadActionSheet(
@@ -285,36 +270,57 @@ fun DownloadsScreen(
 }
 
 @Composable
-private fun DownloadSectionTitle(
-    title: String,
-    count: Int,
-    modifier: Modifier = Modifier
+private fun DownloadTopTabs(
+    selected: Int,
+    activeCount: Int,
+    completedCount: Int,
+    onSelect: (Int) -> Unit
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+    ) {
+        DownloadTab("Baixando", activeCount, selected == 0, { onSelect(0) }, Modifier.weight(1f))
+        DownloadTab("Baixados", completedCount, selected == 1, { onSelect(1) }, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun DownloadTab(
+    label: String,
+    count: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val textColor by animateColorAsState(
+        Color.White.copy(alpha = if (selected) 1f else 0.55f), tween(260), label = "tab-text"
+    )
+    val lineColor by animateColorAsState(
+        if (selected) DownloadAccent else DownloadLine, tween(260), label = "tab-line"
+    )
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall.copy(
-                fontWeight = FontWeight.SemiBold,
+            text = if (count > 0) "$label ($count)" else label,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 fontSize = 14.sp
             ),
-            color = Color.White
+            color = textColor,
+            modifier = Modifier.padding(vertical = 14.dp)
         )
-        Spacer(Modifier.width(8.dp))
         Box(
             modifier = Modifier
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.10f))
-                .padding(horizontal = 8.dp, vertical = 2.dp)
-        ) {
-            Text(
-                text = count.toString(),
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                color = Color.White.copy(alpha = 0.7f)
-            )
-        }
+                .fillMaxWidth()
+                .height(3.dp)
+                .background(lineColor)
+        )
     }
 }
 
@@ -1087,7 +1093,7 @@ fun DownloadToastOverlay(
         modifier = Modifier
             .fillMaxSize()
             .navigationBarsPadding()
-            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 104.dp),
+            .padding(horizontal = 20.dp, vertical = 24.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
         AnimatedVisibility(

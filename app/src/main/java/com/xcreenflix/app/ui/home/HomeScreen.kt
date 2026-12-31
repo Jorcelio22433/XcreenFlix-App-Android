@@ -294,31 +294,7 @@ fun HomeRoute(
                     onPause = { DownloadService.pause(context.applicationContext, it.id) },
                     onResume = { DownloadService.resume(context.applicationContext, it.id) },
                     onRetry = { DownloadService.retry(context.applicationContext, it.id) },
-                    onRemove = { DownloadService.remove(context.applicationContext, it.id) },
-                    onHomeClick = {
-                        showDownloads = false
-                        showGenres = false
-                        showHistory = false
-                        showPedidos = false
-                        showContinueAll = false
-                        detailStack = emptyList()
-                        recommendationsSpec = null
-                        recommendationsOverDetail = false
-                        searchOpen = false
-                        searchQuery = ""
-                    },
-                    onGenresClick = {
-                        showDownloads = false
-                        showGenres = true
-                        showHistory = false
-                        showPedidos = false
-                        showContinueAll = false
-                        detailStack = emptyList()
-                        recommendationsSpec = null
-                        recommendationsOverDetail = false
-                        searchOpen = false
-                        searchQuery = ""
-                    }
+                    onRemove = { DownloadService.remove(context.applicationContext, it.id) }
                 )
                 downloadToastMessage?.let { message ->
                     key(downloadToastKey) {
