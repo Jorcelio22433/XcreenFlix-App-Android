@@ -26,6 +26,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.LinearEasing
@@ -128,6 +129,7 @@ import com.xcreenflix.app.ui.theme.XfMuted
 import com.xcreenflix.app.ui.theme.XfOnGold
 import com.xcreenflix.app.ui.theme.XfRed
 import com.xcreenflix.app.ui.theme.XfSurface
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -794,6 +796,7 @@ private fun DetailScreen(
             if (resumeProgress != null) {
                 ContinueWatchingButton(
                     progress = resumeProgress,
+                    positionMs = progressEntry?.positionMs ?: 0L,
                     onClick = onContinueClick
                 )
             }
@@ -906,6 +909,7 @@ private fun SheetShimmer(
 @Composable
 private fun ContinueWatchingButton(
     progress: Float,
+    positionMs: Long,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -914,9 +918,32 @@ private fun ContinueWatchingButton(
         animationSpec = tween(500),
         label = "continueProgress"
     )
+    val heartbeat = rememberInfiniteTransition(label = "continueHeartbeat")
+    val beat by heartbeat.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = keyframes {
+                durationMillis = 1800
+                0f at 0
+                1f at 150
+                0f at 330
+                0.6f at 430
+                0f at 610
+                0f at 1800
+            }
+        ),
+        label = "continueHeartbeatScale"
+    )
+    val timeLabel = formatProgressTime(positionMs)
     Box(
         modifier = modifier
             .size(52.dp)
+            .graphicsLayer {
+                val pulse = 1f + beat * 0.08f
+                scaleX = pulse
+                scaleY = pulse
+            }
             .clip(CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
@@ -951,17 +978,43 @@ private fun ContinueWatchingButton(
             modifier = Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .background(Color(0xFF2A2A2F))
-                .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape),
+                .background(Color.White.copy(alpha = 0.14f))
+                .border(1.dp, Color.White.copy(alpha = 0.32f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = Icons.Rounded.PlayArrow,
-                contentDescription = "Continuar assistindo",
-                tint = Color.White,
-                modifier = Modifier.size(24.dp)
-            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = timeLabel,
+                    color = Color.White,
+                    fontSize = 9.sp,
+                    lineHeight = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
+    }
+}
+
+private fun formatProgressTime(ms: Long): String {
+    val totalSeconds = (ms.coerceAtLeast(0L) / 1000L).toInt()
+    val hours = totalSeconds / 3600
+    val minutes = (totalSeconds % 3600) / 60
+    val seconds = totalSeconds % 60
+    return if (hours > 0) {
+        String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+    } else {
+        String.format(Locale.US, "%02d:%02d", minutes, seconds)
     }
 }
 
