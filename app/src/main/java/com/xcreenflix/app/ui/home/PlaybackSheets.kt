@@ -343,6 +343,7 @@ fun DownloadHost(
     }
     var retryToken by remember(request) { mutableIntStateOf(0) }
     var selectedApp by remember(request) { mutableStateOf<DownloadApp?>(null) }
+    var internalDownload by remember(request) { mutableStateOf(false) }
     var missingApp by remember(request) { mutableStateOf<DownloadApp?>(null) }
 
     LaunchedEffect(request, retryToken) {
@@ -376,80 +377,77 @@ fun DownloadHost(
         }
     }
 
-    val startInternalDownload: () -> Unit = {
-        val source = selectInternalDownloadSource(sources)
-        if (source == null) {
-            loading = false
-            error = true
-            sources = emptyList()
-        } else {
-            val entry = DownloadStore.enqueue(
-                context = context.applicationContext,
-                item = activeRequest.item,
-                season = activeRequest.season,
-                episode = activeRequest.episode,
-                displayTitle = activeRequest.displayTitle,
-                artworkUrl = activeRequest.item.episodeStillUrl
-                    ?: activeRequest.item.backdropUrl
-                    ?: activeRequest.item.posterUrl,
-                source = source
-            )
-            onInternalDownload(entry)
-            onClose()
+    val internalSources = remember(sources, request) {
+        val direct = sources.filter { source ->
+            val format = source.format?.lowercase()
+            val url = source.externalUrl?.takeIf { it.isNotBlank() } ?: source.url
+            format != "iframe" && url.startsWith("http", ignoreCase = true)
         }
+        direct.ifEmpty { sources }
+    }
+    val startInternalDownload: (PlaySource) -> Unit = { source ->
+        val entry = DownloadStore.enqueue(
+            context = context.applicationContext,
+            item = activeRequest.item,
+            season = activeRequest.season,
+            episode = activeRequest.episode,
+            displayTitle = activeRequest.displayTitle,
+            artworkUrl = activeRequest.item.episodeStillUrl
+                ?: activeRequest.item.backdropUrl
+                ?: activeRequest.item.posterUrl,
+            source = source
+        )
+        onInternalDownload(entry)
+        onClose()
     }
 
-    when (val app = selectedApp) {
-        null -> if (sources.isNotEmpty()) {
-            DownloadAppChoiceSheet(
-                title = activeRequest.displayTitle,
-                onDismiss = onClose,
-                onAdm = { selectedApp = DownloadApp.ADM },
-                onOneDm = { selectedApp = DownloadApp.ONE_DM },
-                onInternalDownload = startInternalDownload
-            )
-        } else {
-            VideoLinkStatusSheet(
-                title = activeRequest.displayTitle,
-                loading = loading,
-                error = error,
-                onRetry = {
-                    loading = true
-                    error = false
-                    retryToken += 1
-                },
-                onTelegram = { openTelegramSupport(context) },
-                onDismiss = onClose
-            )
-        }
+    when {
+        sources.isEmpty() -> VideoLinkStatusSheet(
+            title = activeRequest.displayTitle,
+            loading = loading,
+            error = error,
+            onRetry = {
+                loading = true
+                error = false
+                retryToken += 1
+            },
+            onTelegram = { openTelegramSupport(context) },
+            onDismiss = onClose
+        )
 
-        else -> if (sources.isNotEmpty()) {
+        internalDownload -> ServerChoiceSheet(
+            title = activeRequest.displayTitle,
+            sources = internalSources,
+            note = "Escolhe o servidor para baixar dentro do app.",
+            emptyMessage = "Nenhum servidor disponível para baixar.",
+            onDismiss = onClose,
+            onBack = { internalDownload = false },
+            onSelect = startInternalDownload
+        )
+
+        selectedApp == null -> DownloadAppChoiceSheet(
+            title = activeRequest.displayTitle,
+            onDismiss = onClose,
+            onAdm = { selectedApp = DownloadApp.ADM },
+            onOneDm = { selectedApp = DownloadApp.ONE_DM },
+            onInternalDownload = { internalDownload = true }
+        )
+
+        else -> {
+            val app = selectedApp
             ServerChoiceSheet(
                 title = activeRequest.displayTitle,
                 sources = sources,
-                note = "Escolhe o servidor e o download abre no ${app.label}.",
+                note = "Escolhe o servidor e o download abre no ${app?.label}.",
                 onDismiss = onClose,
                 onBack = { selectedApp = null },
                 onSelect = { source ->
-                    if (launchDownloadApp(context, app, source, activeRequest.displayTitle)) {
+                    if (app != null && launchDownloadApp(context, app, source, activeRequest.displayTitle)) {
                         onClose()
-                    } else {
+                    } else if (app != null) {
                         missingApp = app
                     }
                 }
-            )
-        } else {
-            VideoLinkStatusSheet(
-                title = activeRequest.displayTitle,
-                loading = loading,
-                error = error,
-                onRetry = {
-                    loading = true
-                    error = false
-                    retryToken += 1
-                },
-                onTelegram = { openTelegramSupport(context) },
-                onDismiss = onClose
             )
         }
     }
@@ -4114,17 +4112,6 @@ private fun Context.findActivity(): Activity? {
         current = current.baseContext
     }
     return current as? Activity
-}
-
-private fun selectInternalDownloadSource(sources: List<PlaySource>): PlaySource? {
-    val direct = sources.filter { source ->
-        val url = source.externalUrl?.takeIf { it.isNotBlank() } ?: source.url
-        url.startsWith("http", ignoreCase = true) &&
-            !url.contains(".m3u8", ignoreCase = true)
-    }
-    return direct.firstOrNull { !it.externalUrl.isNullOrBlank() }
-        ?: direct.firstOrNull()
-        ?: sources.firstOrNull { (it.externalUrl ?: it.url).startsWith("http", ignoreCase = true) }
 }
 
 private fun launchDownloadApp(
