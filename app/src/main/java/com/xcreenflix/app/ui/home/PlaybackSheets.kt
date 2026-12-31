@@ -128,7 +128,6 @@ import coil.compose.AsyncImage
 import com.xcreenflix.app.R
 import com.xcreenflix.app.data.DownloadEntry
 import com.xcreenflix.app.data.DownloadStore
-import com.xcreenflix.app.data.DownloadStore
 import com.xcreenflix.app.data.HomeRepository
 import com.xcreenflix.app.data.MediaItem
 import com.xcreenflix.app.data.MediaKind
