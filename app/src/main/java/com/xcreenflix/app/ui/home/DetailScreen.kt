@@ -118,6 +118,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.xcreenflix.app.data.CastMember
+import com.xcreenflix.app.data.DownloadEntry
 import com.xcreenflix.app.data.HomeRepository
 import com.xcreenflix.app.data.MediaDetail
 import com.xcreenflix.app.data.MediaItem
@@ -139,7 +140,8 @@ fun DetailRoute(
     onBack: () -> Unit,
     onOpenDetail: (MediaItem) -> Unit = {},
     onSeeAllRecommendations: (RecommendationsSpec) -> Unit = {},
-    onDetailLoaded: (MediaItem) -> Unit = {}
+    onDetailLoaded: (MediaItem) -> Unit = {},
+    onInternalDownload: (DownloadEntry) -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
@@ -351,7 +353,8 @@ fun DetailRoute(
                 )
                 DownloadHost(
                     request = downloadRequest,
-                    onClose = { downloadRequest = null }
+                    onClose = { downloadRequest = null },
+                    onInternalDownload = onInternalDownload
                 )
             }
         }

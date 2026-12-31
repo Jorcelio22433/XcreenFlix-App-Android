@@ -1,5 +1,6 @@
 package com.xcreenflix.app.ui.home
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -137,10 +138,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
+import com.xcreenflix.app.DownloadService
+import com.xcreenflix.app.data.DownloadEntry
+import com.xcreenflix.app.data.DownloadStatus
+import com.xcreenflix.app.data.DownloadStore
 import com.xcreenflix.app.data.HistoryStore
 import com.xcreenflix.app.data.HomeRepository
 import com.xcreenflix.app.data.HomeSectionSpec
 import com.xcreenflix.app.data.MediaItem
+import com.xcreenflix.app.data.PlaySource
 import com.xcreenflix.app.data.WatchProgressEntry
 import com.xcreenflix.app.data.WatchProgressStore
 import com.xcreenflix.app.data.homeSectionSpecs
@@ -206,6 +212,10 @@ fun HomeRoute(
     var recommendationsSpec by remember { mutableStateOf<RecommendationsSpec?>(null) }
     var recommendationsOverDetail by remember { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
+    var showDownloads by rememberSaveable { mutableStateOf(false) }
+    var downloadToastMessage by remember { mutableStateOf<String?>(null) }
+    var downloadToastKey by remember { mutableIntStateOf(0) }
+    var downloadedPlaybackRequest by remember { mutableStateOf<PlaybackRequest?>(null) }
     var showGenres by rememberSaveable { mutableStateOf(false) }
     var showPedidos by rememberSaveable { mutableStateOf(false) }
     var showContinueAll by rememberSaveable { mutableStateOf(false) }
@@ -215,6 +225,8 @@ fun HomeRoute(
     val repository = remember { HomeRepository() }
     val progressFlow = remember(context) { WatchProgressStore.entries(context) }
     val watchProgress by progressFlow.collectAsStateWithLifecycle()
+    val downloadFlow = remember(context) { DownloadStore.entries(context) }
+    val downloads by downloadFlow.collectAsStateWithLifecycle()
     var historyItems by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     val allSection = allSectionId?.let { id -> homeSectionSpecs.firstOrNull { it.id == id } }
     val openDetailFrom: (MediaItem, Boolean) -> Unit = { item, fromHistory ->
@@ -226,6 +238,44 @@ fun HomeRoute(
     val openEpisodeOptions: (MediaItem) -> Unit = { item ->
         episodeOptionsItem = item
     }
+    val showDownloadToast: (String) -> Unit = { message ->
+        downloadToastMessage = message
+        downloadToastKey += 1
+    }
+    val handleInternalDownload: (DownloadEntry) -> Unit = { entry ->
+        episodeDownloadRequest = null
+        showDownloads = true
+        if (entry.status == DownloadStatus.COMPLETED) {
+            showDownloadToast("Já tens este download")
+        } else {
+            DownloadService.start(context.applicationContext, entry.id)
+            showDownloadToast("Download iniciado")
+        }
+    }
+    val playDownloaded: (DownloadEntry) -> Unit = { entry ->
+        val file = entry.localFile
+        if (file != null && file.exists()) {
+            downloadedPlaybackRequest = PlaybackRequest(
+                item = entry.item,
+                season = entry.seasonNumber,
+                episode = entry.episodeNumber,
+                displayTitle = entry.displayTitle,
+                artworkUrl = entry.artworkUrl,
+                prefetchedSources = listOf(
+                    PlaySource(
+                        url = Uri.fromFile(file).toString(),
+                        server = "Download",
+                        quality = entry.qualityLabel,
+                        audioLabel = entry.audioLabel,
+                        format = entry.formatLabel
+                    )
+                ),
+                autoPlayInternal = true
+            )
+        } else {
+            showDownloadToast("Ficheiro não encontrado")
+        }
+    }
 
     LaunchedEffect(Unit) {
         runCatching { HomeRepository().loadGenres() }
@@ -235,6 +285,32 @@ fun HomeRoute(
         (detailStack.isEmpty() || recommendationsOverDetail)
 
     when {
+        showDownloads -> {
+            Box(modifier = Modifier.fillMaxSize()) {
+                DownloadsScreen(
+                    entries = downloads,
+                    onBack = { showDownloads = false },
+                    onPlay = playDownloaded,
+                    onPause = { DownloadService.pause(context.applicationContext, it.id) },
+                    onResume = { DownloadService.resume(context.applicationContext, it.id) },
+                    onRetry = { DownloadService.retry(context.applicationContext, it.id) },
+                    onRemove = { DownloadService.remove(context.applicationContext, it.id) }
+                )
+                downloadToastMessage?.let { message ->
+                    key(downloadToastKey) {
+                        DownloadToastOverlay(
+                            message = message,
+                            onFinished = { downloadToastMessage = null }
+                        )
+                    }
+                }
+                PlaybackHost(
+                    request = downloadedPlaybackRequest,
+                    onClose = { downloadedPlaybackRequest = null }
+                )
+            }
+        }
+
         showHistory -> {
             HistoryScreen(
                 items = historyItems,
@@ -282,7 +358,8 @@ fun HomeRoute(
                                 recommendationsPage = 1
                                 recommendationsSpec = spec
                                 recommendationsOverDetail = true
-                            }
+                            },
+                            onInternalDownload = handleInternalDownload
                         )
                     }
                 }
@@ -365,7 +442,8 @@ fun HomeRoute(
                     onHistoryClick = {
                         historyItems = HistoryStore.load(context)
                         showHistory = true
-                    }
+                    },
+                    onDownloadsClick = { showDownloads = true }
                 )
                 if (showPedidos) {
                     Box(
@@ -426,6 +504,7 @@ fun HomeRoute(
                         searchOpen = false
                         searchQuery = ""
                     },
+                    onDownloadsClick = { showDownloads = true },
                     onPedidosClick = { showPedidos = true },
                     onSearchQueryChange = { searchQuery = it },
                     onSearchClose = {
@@ -511,7 +590,8 @@ fun HomeRoute(
                 )
                 DownloadHost(
                     request = episodeDownloadRequest,
-                    onClose = { episodeDownloadRequest = null }
+                    onClose = { episodeDownloadRequest = null },
+                    onInternalDownload = handleInternalDownload
                 )
             }
         }
@@ -535,6 +615,7 @@ fun HomeScreen(
     onSearchClick: () -> Unit = {},
     onHistoryClick: () -> Unit = {},
     onGenresClick: () -> Unit = {},
+    onDownloadsClick: () -> Unit = {},
     onPedidosClick: () -> Unit = {},
     onSearchQueryChange: (String) -> Unit = {},
     onSearchClose: () -> Unit = {},
@@ -777,7 +858,7 @@ fun HomeScreen(
                 when (index) {
                     0 -> {}
                     1 -> onGenresClick()
-                    2 -> showSoon("Downloads na próxima etapa.")
+                    2 -> onDownloadsClick()
                     else -> showSoon("Conta na próxima etapa.")
                 }
             }

@@ -98,7 +98,8 @@ fun GenresRoute(
     onHomeClick: () -> Unit,
     onGenreClick: (GenreCard) -> Unit,
     onPedidosClick: () -> Unit,
-    onHistoryClick: () -> Unit
+    onHistoryClick: () -> Unit,
+    onDownloadsClick: () -> Unit = {}
 ) {
     BackHandler(enabled = searchActive) { onSearchClose() }
     BackHandler(enabled = !searchActive) { onHomeClick() }
@@ -150,7 +151,8 @@ fun GenresRoute(
         onHomeClick = onHomeClick,
         onGenreClick = onGenreClick,
         onPedidosClick = onPedidosClick,
-        onHistoryClick = onHistoryClick
+        onHistoryClick = onHistoryClick,
+        onDownloadsClick = onDownloadsClick
     )
 }
 
@@ -167,7 +169,8 @@ private fun GenresScreen(
     onHomeClick: () -> Unit,
     onGenreClick: (GenreCard) -> Unit,
     onPedidosClick: () -> Unit,
-    onHistoryClick: () -> Unit
+    onHistoryClick: () -> Unit,
+    onDownloadsClick: () -> Unit = {}
 ) {
     val gridState = rememberLazyGridState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -309,7 +312,7 @@ private fun GenresScreen(
                 when (index) {
                     0 -> onHomeClick()
                     1 -> {}
-                    2 -> showSoon("Downloads na próxima etapa.")
+                    2 -> onDownloadsClick()
                     else -> showSoon("Conta na próxima etapa.")
                 }
             }

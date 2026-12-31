@@ -126,6 +126,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import coil.compose.AsyncImage
 import com.xcreenflix.app.R
+import com.xcreenflix.app.data.DownloadEntry
+import com.xcreenflix.app.data.DownloadStore
 import com.xcreenflix.app.data.HomeRepository
 import com.xcreenflix.app.data.MediaItem
 import com.xcreenflix.app.data.MediaKind
@@ -328,7 +330,8 @@ fun PlaybackHost(
 @Composable
 fun DownloadHost(
     request: DownloadRequest?,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onInternalDownload: (DownloadEntry) -> Unit = {}
 ) {
     val activeRequest = request ?: return
     val context = LocalContext.current
@@ -373,13 +376,37 @@ fun DownloadHost(
         }
     }
 
+    val startInternalDownload: () -> Unit = {
+        val source = selectInternalDownloadSource(sources)
+        if (source == null) {
+            loading = false
+            error = true
+            sources = emptyList()
+        } else {
+            val entry = DownloadStore.enqueue(
+                context = context.applicationContext,
+                item = activeRequest.item,
+                season = activeRequest.season,
+                episode = activeRequest.episode,
+                displayTitle = activeRequest.displayTitle,
+                artworkUrl = activeRequest.item.episodeStillUrl
+                    ?: activeRequest.item.backdropUrl
+                    ?: activeRequest.item.posterUrl,
+                source = source
+            )
+            onInternalDownload(entry)
+            onClose()
+        }
+    }
+
     when (val app = selectedApp) {
         null -> if (sources.isNotEmpty()) {
             DownloadAppChoiceSheet(
                 title = activeRequest.displayTitle,
                 onDismiss = onClose,
                 onAdm = { selectedApp = DownloadApp.ADM },
-                onOneDm = { selectedApp = DownloadApp.ONE_DM }
+                onOneDm = { selectedApp = DownloadApp.ONE_DM },
+                onInternalDownload = startInternalDownload
             )
         } else {
             VideoLinkStatusSheet(
@@ -1004,7 +1031,8 @@ private fun DownloadAppChoiceSheet(
     title: String,
     onDismiss: () -> Unit,
     onAdm: () -> Unit,
-    onOneDm: () -> Unit
+    onOneDm: () -> Unit,
+    onInternalDownload: () -> Unit
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1060,11 +1088,11 @@ private fun DownloadAppChoiceSheet(
                             .clip(CircleShape)
                     )
                 },
-                onClick = {}
+                onClick = onInternalDownload
             )
             Spacer(Modifier.height(16.dp))
             Text(
-                text = "Escolhe o app de downloads. Se ele não estiver instalado, mostramos como instalar.",
+                text = "Baixa no próprio app para veres offline. ADM e 1DM abrem noutra aplicação.",
                 style = MaterialTheme.typography.bodySmall.copy(
                     fontSize = 11.5.sp,
                     lineHeight = 15.sp
@@ -4086,6 +4114,17 @@ private fun Context.findActivity(): Activity? {
         current = current.baseContext
     }
     return current as? Activity
+}
+
+private fun selectInternalDownloadSource(sources: List<PlaySource>): PlaySource? {
+    val direct = sources.filter { source ->
+        val url = source.externalUrl?.takeIf { it.isNotBlank() } ?: source.url
+        url.startsWith("http", ignoreCase = true) &&
+            !url.contains(".m3u8", ignoreCase = true)
+    }
+    return direct.firstOrNull { !it.externalUrl.isNullOrBlank() }
+        ?: direct.firstOrNull()
+        ?: sources.firstOrNull { (it.externalUrl ?: it.url).startsWith("http", ignoreCase = true) }
 }
 
 private fun launchDownloadApp(
