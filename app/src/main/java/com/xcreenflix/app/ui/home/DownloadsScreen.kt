@@ -62,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -176,13 +177,17 @@ fun DownloadsScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (active.isNotEmpty()) {
-                        item(key = "active-header") {
-                            DownloadSectionTitle(
-                                title = "Em andamento",
-                                count = active.size
-                            )
+                    item(key = "active-header") {
+                        DownloadSectionTitle(
+                            title = "Baixando",
+                            count = active.size
+                        )
+                    }
+                    if (active.isEmpty()) {
+                        item(key = "active-empty") {
+                            DownloadSectionEmpty("Nenhum download em andamento")
                         }
+                    } else {
                         items(active, key = { "active-${it.id}" }) { entry ->
                             ActiveDownloadCard(
                                 entry = entry,
@@ -193,14 +198,18 @@ fun DownloadsScreen(
                             )
                         }
                     }
-                    if (completed.isNotEmpty()) {
-                        item(key = "completed-header") {
-                            DownloadSectionTitle(
-                                title = "Baixados",
-                                count = completed.size,
-                                modifier = Modifier.padding(top = if (active.isNotEmpty()) 8.dp else 0.dp)
-                            )
+                    item(key = "completed-header") {
+                        DownloadSectionTitle(
+                            title = "Baixados",
+                            count = completed.size,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                    if (completed.isEmpty()) {
+                        item(key = "completed-empty") {
+                            DownloadSectionEmpty("Nenhum download concluído ainda")
                         }
+                    } else {
                         items(completed, key = { "done-${it.id}" }) { entry ->
                             CompletedDownloadCard(
                                 entry = entry,
@@ -272,6 +281,79 @@ private fun DownloadSectionTitle(
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                 color = Color.White.copy(alpha = 0.7f)
             )
+        }
+    }
+}
+
+@Composable
+private fun DownloadSectionEmpty(
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "download-section-empty")
+    val shimmer by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "download-section-empty-shimmer"
+    )
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.025f))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.06f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Download,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.38f),
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                color = Color.White.copy(alpha = 0.48f)
+            )
+            Spacer(Modifier.height(7.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.62f)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.07f))
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val left = shimmer * (size.width + 50f) - 50f
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.32f),
+                                Color.Transparent
+                            ),
+                            start = Offset(left - 25f, 0f),
+                            end = Offset(left + 25f, size.height)
+                        )
+                    )
+                }
+            }
         }
     }
 }
@@ -366,33 +448,73 @@ private fun ActiveDownloadCard(
                     Spacer(Modifier.weight(1f))
                 }
                 Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.10f))
-                        .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                        .clickable {
-                            when (entry.status) {
-                                DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> onPause()
-                                DownloadStatus.PAUSED -> onResume()
-                                DownloadStatus.FAILED -> onRetry()
-                                DownloadStatus.COMPLETED -> onMore()
-                            }
-                        },
+                    modifier = Modifier.size(42.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    val icon: ImageVector = when (entry.status) {
-                        DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> Icons.Rounded.Pause
-                        DownloadStatus.PAUSED -> Icons.Rounded.PlayArrow
-                        DownloadStatus.FAILED -> Icons.Rounded.Refresh
-                        DownloadStatus.COMPLETED -> Icons.Rounded.PlayArrow
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val stroke = 2.5.dp.toPx()
+                        val ringTopLeft = Offset(stroke / 2f, stroke / 2f)
+                        val ringSize = Size(
+                            width = size.width - stroke,
+                            height = size.height - stroke
+                        )
+                        drawArc(
+                            color = Color.White.copy(alpha = 0.12f),
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            topLeft = ringTopLeft,
+                            size = ringSize,
+                            style = Stroke(width = stroke, cap = StrokeCap.Round)
+                        )
+                        val sweep = when (entry.status) {
+                            DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> entry.progress * 360f
+                            DownloadStatus.PAUSED, DownloadStatus.FAILED -> entry.progress * 360f
+                            DownloadStatus.COMPLETED -> 360f
+                        }
+                        if (sweep > 0f) {
+                            drawArc(
+                                brush = Brush.sweepGradient(
+                                    listOf(DownloadAccent, Color.White, DownloadAccent)
+                                ),
+                                startAngle = -90f,
+                                sweepAngle = sweep,
+                                useCenter = false,
+                                topLeft = ringTopLeft,
+                                size = ringSize,
+                                style = Stroke(width = stroke, cap = StrokeCap.Round)
+                            )
+                        }
                     }
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = statusLabel(entry),
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.10f))
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                            .clickable {
+                                when (entry.status) {
+                                    DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> onPause()
+                                    DownloadStatus.PAUSED -> onResume()
+                                    DownloadStatus.FAILED -> onRetry()
+                                    DownloadStatus.COMPLETED -> onMore()
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val icon: ImageVector = when (entry.status) {
+                            DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> Icons.Rounded.Pause
+                            DownloadStatus.PAUSED -> Icons.Rounded.PlayArrow
+                            DownloadStatus.FAILED -> Icons.Rounded.Refresh
+                            DownloadStatus.COMPLETED -> Icons.Rounded.PlayArrow
+                        }
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = statusLabel(entry),
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }
