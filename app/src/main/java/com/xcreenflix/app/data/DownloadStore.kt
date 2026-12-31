@@ -38,6 +38,8 @@ data class DownloadEntry(
     val status: DownloadStatus = DownloadStatus.QUEUED,
     val localPath: String? = null,
     val error: String? = null,
+    val playbackPositionMs: Long = 0L,
+    val playbackDurationMs: Long = 0L,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L
 ) {
@@ -221,6 +223,29 @@ object DownloadStore {
             )
         )
         return true
+    }
+
+    @Synchronized
+    fun updatePlaybackProgress(
+        context: Context,
+        id: String,
+        positionMs: Long,
+        durationMs: Long
+    ) {
+        ensureLoaded(context)
+        val current = _entries.value.firstOrNull { it.id == id } ?: return
+        val position = positionMs.coerceAtLeast(0L)
+        val duration = durationMs.coerceAtLeast(0L)
+        if (current.playbackPositionMs == position && current.playbackDurationMs == duration) {
+            return
+        }
+        replaceLocked(
+            context,
+            current.copy(
+                playbackPositionMs = position,
+                playbackDurationMs = duration
+            )
+        )
     }
 
     @Synchronized

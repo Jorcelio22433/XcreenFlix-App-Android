@@ -2,9 +2,7 @@ package com.xcreenflix.app.ui.home
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -44,14 +42,16 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -98,7 +98,7 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.sin
 
-private val DownloadBg = Color(0xFF070709)
+private val DownloadBg = Color.Black
 private val DownloadCard = Color.White.copy(alpha = 0.055f)
 private val DownloadLine = Color.White.copy(alpha = 0.12f)
 private val DownloadAccent = Color(0xFFDCEBFF)
@@ -114,9 +114,17 @@ fun DownloadsScreen(
     onRetry: (DownloadEntry) -> Unit,
     onRemove: (DownloadEntry) -> Unit,
     onHomeClick: () -> Unit = {},
-    onGenresClick: () -> Unit = {}
+    onGenresClick: () -> Unit = {},
+    searchActive: Boolean = false,
+    searchQuery: String = "",
+    onSearchClick: () -> Unit = {},
+    onSearchQueryChange: (String) -> Unit = {},
+    onSearchClose: () -> Unit = {},
+    onSearchSubmit: (String) -> Unit = {},
+    onHistoryClick: () -> Unit = {}
 ) {
-    BackHandler(onBack = onBack)
+    BackHandler(enabled = searchActive) { onSearchClose() }
+    BackHandler(enabled = !searchActive) { onBack() }
     val snackbarHostState = remember { SnackbarHostState() }
     var sheetEntryId by remember { mutableStateOf<String?>(null) }
     val sheetEntry = entries.firstOrNull { it.id == sheetEntryId }
@@ -132,6 +140,13 @@ fun DownloadsScreen(
     val pagerState = rememberPagerState(pageCount = { 2 })
     val scope = rememberCoroutineScope()
 
+    fun showSoon(message: String) {
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -143,45 +158,31 @@ fun DownloadsScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                DownloadTopIcon(
-                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                    description = "Voltar",
-                    onClick = onBack
-                )
-                AnimatedContent(
-                    targetState = pagerState.currentPage,
-                    transitionSpec = {
-                        (fadeIn(tween(260)) + slideInVertically(tween(260)) { it / 3 }) togetherWith
-                            (fadeOut(tween(140)) + slideOutVertically(tween(200)) { -it / 3 })
-                    },
+            if (searchActive) {
+                Spacer(Modifier.height(54.dp))
+            } else {
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 6.dp)
-                        .clip(RoundedCornerShape(10.dp)),
-                    label = "download-header"
-                ) { page ->
-                    Column {
-                        Text(
-                            text = if (page == 1) "Baixados" else "Downloads",
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 21.sp
-                            ),
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TopBarIcon(
+                        icon = Icons.Rounded.Settings,
+                        description = "Definições",
+                        onClick = { showSoon("Definições na próxima etapa.") }
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TopBarIcon(
+                            icon = Icons.Rounded.History,
+                            description = "Histórico",
+                            onClick = onHistoryClick
                         )
-                        Text(
-                            text = if (page == 1) "Prontos para veres offline"
-                            else "Os teus vídeos offline",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
-                            color = Color.White.copy(alpha = 0.5f)
+                        TopBarIcon(
+                            icon = Icons.Rounded.Search,
+                            description = "Pesquisar",
+                            onClick = onSearchClick
                         )
                     }
                 }
@@ -201,8 +202,18 @@ fun DownloadsScreen(
                     .weight(1f)
             ) { page ->
                 val list = if (page == 0) active else completed
-                if (entries.isEmpty()) {
+                if (list.isEmpty()) {
                     DownloadEmptyState(
+                        title = if (page == 0) {
+                            "Nenhum download em andamento"
+                        } else {
+                            "Nenhum download concluído ainda"
+                        },
+                        subtitle = if (page == 0) {
+                            "Quando começares a baixar um filme ou episódio, o progresso aparece aqui."
+                        } else {
+                            "Os filmes e episódios que terminares de baixar ficam aqui para veres offline."
+                        },
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(bottom = 88.dp)
@@ -218,35 +229,36 @@ fun DownloadsScreen(
                         ),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        if (list.isEmpty()) {
-                            item(key = "empty") {
-                                DownloadSectionEmpty(
-                                    if (page == 0) "Nenhum download em andamento"
-                                    else "Nenhum download concluído ainda"
+                        items(list, key = { it.id }) { entry ->
+                            if (page == 0) {
+                                ActiveDownloadCard(
+                                    entry = entry,
+                                    onMore = { sheetEntryId = entry.id },
+                                    onPause = { onPause(entry) },
+                                    onResume = { onResume(entry) },
+                                    onRetry = { onRetry(entry) }
                                 )
-                            }
-                        } else {
-                            items(list, key = { it.id }) { entry ->
-                                if (page == 0) {
-                                    ActiveDownloadCard(
-                                        entry = entry,
-                                        onMore = { sheetEntryId = entry.id },
-                                        onPause = { onPause(entry) },
-                                        onResume = { onResume(entry) },
-                                        onRetry = { onRetry(entry) }
-                                    )
-                                } else {
-                                    CompletedDownloadCard(
-                                        entry = entry,
-                                        onPlay = { onPlay(entry) },
-                                        onMore = { sheetEntryId = entry.id }
-                                    )
-                                }
+                            } else {
+                                CompletedDownloadCard(
+                                    entry = entry,
+                                    onPlay = { onPlay(entry) },
+                                    onMore = { sheetEntryId = entry.id }
+                                )
                             }
                         }
                     }
                 }
             }
+        }
+
+        if (searchActive) {
+            HomeSearchBar(
+                query = searchQuery,
+                onQueryChange = onSearchQueryChange,
+                onBack = onSearchClose,
+                onSubmit = onSearchSubmit,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
         }
 
         BottomNav(
@@ -351,82 +363,9 @@ private fun DownloadTab(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(3.dp)
+                .height(2.dp)
                 .background(lineColor)
         )
-    }
-}
-
-@Composable
-private fun DownloadSectionEmpty(
-    label: String,
-    modifier: Modifier = Modifier
-) {
-    val transition = rememberInfiniteTransition(label = "download-section-empty")
-    val shimmer by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "download-section-empty-shimmer"
-    )
-    val shape = RoundedCornerShape(16.dp)
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(Color.White.copy(alpha = 0.025f))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.06f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Download,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.38f),
-                modifier = Modifier.size(16.dp)
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
-                color = Color.White.copy(alpha = 0.48f)
-            )
-            Spacer(Modifier.height(7.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.62f)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.07f))
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val left = shimmer * (size.width + 50f) - 50f
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.32f),
-                                Color.Transparent
-                            ),
-                            start = Offset(left - 25f, 0f),
-                            end = Offset(left + 25f, size.height)
-                        )
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -491,7 +430,11 @@ private fun ActiveDownloadCard(
                 )
             }
             Spacer(Modifier.height(8.dp))
-            DownloadProgressBar(progress = entry.progress)
+            DownloadProgressBar(
+                progress = entry.progress,
+                modifier = Modifier.fillMaxWidth(0.68f),
+                height = 5
+            )
             Spacer(Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -655,6 +598,43 @@ private fun CompletedDownloadCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 4.dp)
             )
+            val duration = entry.playbackDurationMs
+            val position = entry.playbackPositionMs
+            val hasResume = duration > 0L &&
+                position > 0L &&
+                position < (duration * 0.95).toLong()
+            if (hasResume) {
+                val fraction = (position.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Continuar em ${formatPlaybackTime(position)}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = DownloadAccent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "${(fraction * 100f).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                        color = DownloadAccent.copy(alpha = 0.78f)
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                DownloadProgressBar(
+                    progress = fraction,
+                    modifier = Modifier.fillMaxWidth(0.68f),
+                    height = 4
+                )
+            }
         }
         Box(
             modifier = Modifier
@@ -808,7 +788,11 @@ private fun DownloadProgressBar(
 }
 
 @Composable
-private fun DownloadEmptyState(modifier: Modifier = Modifier) {
+private fun DownloadEmptyState(
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier
+) {
     val transition = rememberInfiniteTransition(label = "download-empty-animation")
     val float by transition.animateFloat(
         initialValue = -6f,
@@ -909,7 +893,7 @@ private fun DownloadEmptyState(modifier: Modifier = Modifier) {
             }
             Spacer(Modifier.height(20.dp))
             Text(
-                text = "Nenhum download ainda",
+                text = title,
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp
@@ -919,7 +903,7 @@ private fun DownloadEmptyState(modifier: Modifier = Modifier) {
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Os teus filmes e episódios baixados aparecem aqui para veres offline.",
+                text = subtitle,
                 style = MaterialTheme.typography.bodySmall.copy(
                     fontSize = 12.sp,
                     lineHeight = 17.sp
@@ -1010,9 +994,16 @@ private fun DownloadActionSheet(
             }
             Spacer(Modifier.height(18.dp))
             if (entry.status == DownloadStatus.COMPLETED) {
+                val canResume = entry.playbackDurationMs > 0L &&
+                    entry.playbackPositionMs > 0L &&
+                    entry.playbackPositionMs < (entry.playbackDurationMs * 0.95).toLong()
                 DownloadSheetAction(
                     icon = Icons.Rounded.PlayArrow,
-                    label = "Assistir offline",
+                    label = if (canResume) {
+                        "Continuar em ${formatPlaybackTime(entry.playbackPositionMs)}"
+                    } else {
+                        "Assistir offline"
+                    },
                     onClick = onPlay
                 )
             } else {
@@ -1083,28 +1074,6 @@ private fun DownloadSheetAction(
                 fontSize = 14.5.sp
             ),
             color = Color.White
-        )
-    }
-}
-
-@Composable
-private fun DownloadTopIcon(
-    icon: ImageVector,
-    description: String,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = description,
-            tint = Color.White,
-            modifier = Modifier.size(23.dp)
         )
     }
 }
@@ -1197,6 +1166,18 @@ private fun downloadMeta(entry: DownloadEntry): String {
         entry.formatLabel?.takeIf { it.isNotBlank() },
         entry.audioLabel?.takeIf { it.isNotBlank() }?.uppercase(Locale.ROOT)
     ).distinct().joinToString(" • ")
+}
+
+private fun formatPlaybackTime(ms: Long): String {
+    val totalSeconds = (ms.coerceAtLeast(0L) / 1000L)
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+    return if (hours > 0L) {
+        String.format(Locale.getDefault(), "%d:%02d:%02d", hours, minutes, seconds)
+    } else {
+        String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
+    }
 }
 
 private fun formatBytes(bytes: Long): String {

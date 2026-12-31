@@ -245,6 +245,16 @@ fun HomeRoute(
     val handleInternalDownload: (DownloadEntry) -> Unit = { entry ->
         episodeDownloadRequest = null
         showDownloads = true
+        showGenres = false
+        showHistory = false
+        showPedidos = false
+        showContinueAll = false
+        searchResultsQuery = null
+        detailStack = emptyList()
+        recommendationsSpec = null
+        recommendationsOverDetail = false
+        searchOpen = false
+        searchQuery = ""
         if (entry.status == DownloadStatus.COMPLETED) {
             showDownloadToast("Já tens este download")
         } else {
@@ -255,6 +265,13 @@ fun HomeRoute(
     val playDownloaded: (DownloadEntry) -> Unit = { entry ->
         val file = entry.localFile
         if (file != null && file.exists()) {
+            val duration = entry.playbackDurationMs
+            val savedPosition = entry.playbackPositionMs
+            val resumePosition = if (duration > 0L && savedPosition >= (duration * 0.95).toLong()) {
+                0L
+            } else {
+                savedPosition.coerceAtLeast(0L)
+            }
             downloadedPlaybackRequest = PlaybackRequest(
                 item = entry.item,
                 season = entry.seasonNumber,
@@ -270,7 +287,10 @@ fun HomeRoute(
                         format = entry.formatLabel
                     )
                 ),
-                autoPlayInternal = true
+                startPositionMs = resumePosition,
+                autoPlayInternal = true,
+                saveHistory = false,
+                offlineDownloadId = entry.id
             )
         } else {
             showDownloadToast("Ficheiro não encontrado")
@@ -285,56 +305,6 @@ fun HomeRoute(
         (detailStack.isEmpty() || recommendationsOverDetail)
 
     when {
-        showDownloads -> {
-            Box(modifier = Modifier.fillMaxSize()) {
-                DownloadsScreen(
-                    entries = downloads,
-                    onBack = { showDownloads = false },
-                    onPlay = playDownloaded,
-                    onPause = { DownloadService.pause(context.applicationContext, it.id) },
-                    onResume = { DownloadService.resume(context.applicationContext, it.id) },
-                    onRetry = { DownloadService.retry(context.applicationContext, it.id) },
-                    onRemove = { DownloadService.remove(context.applicationContext, it.id) },
-                    onHomeClick = {
-                        showDownloads = false
-                        showGenres = false
-                        showHistory = false
-                        showPedidos = false
-                        showContinueAll = false
-                        detailStack = emptyList()
-                        recommendationsSpec = null
-                        recommendationsOverDetail = false
-                        searchOpen = false
-                        searchQuery = ""
-                    },
-                    onGenresClick = {
-                        showDownloads = false
-                        showGenres = true
-                        showHistory = false
-                        showPedidos = false
-                        showContinueAll = false
-                        detailStack = emptyList()
-                        recommendationsSpec = null
-                        recommendationsOverDetail = false
-                        searchOpen = false
-                        searchQuery = ""
-                    }
-                )
-                downloadToastMessage?.let { message ->
-                    key(downloadToastKey) {
-                        DownloadToastOverlay(
-                            message = message,
-                            onFinished = { downloadToastMessage = null }
-                        )
-                    }
-                }
-                PlaybackHost(
-                    request = downloadedPlaybackRequest,
-                    onClose = { downloadedPlaybackRequest = null }
-                )
-            }
-        }
-
         showHistory -> {
             HistoryScreen(
                 items = historyItems,
@@ -427,6 +397,83 @@ fun HomeRoute(
             )
         }
 
+        showDownloads -> {
+            Box(modifier = Modifier.fillMaxSize()) {
+                DownloadsScreen(
+                    entries = downloads,
+                    onBack = {
+                        showDownloads = false
+                        searchOpen = false
+                        searchQuery = ""
+                    },
+                    onPlay = playDownloaded,
+                    onPause = { DownloadService.pause(context.applicationContext, it.id) },
+                    onResume = { DownloadService.resume(context.applicationContext, it.id) },
+                    onRetry = { DownloadService.retry(context.applicationContext, it.id) },
+                    onRemove = { DownloadService.remove(context.applicationContext, it.id) },
+                    onHomeClick = {
+                        showDownloads = false
+                        showGenres = false
+                        showHistory = false
+                        showPedidos = false
+                        showContinueAll = false
+                        detailStack = emptyList()
+                        recommendationsSpec = null
+                        recommendationsOverDetail = false
+                        searchOpen = false
+                        searchQuery = ""
+                    },
+                    onGenresClick = {
+                        showDownloads = false
+                        showGenres = true
+                        showHistory = false
+                        showPedidos = false
+                        showContinueAll = false
+                        detailStack = emptyList()
+                        recommendationsSpec = null
+                        recommendationsOverDetail = false
+                        searchOpen = false
+                        searchQuery = ""
+                    },
+                    searchActive = searchOpen,
+                    searchQuery = searchQuery,
+                    onSearchClick = {
+                        searchOpen = true
+                        searchQuery = ""
+                    },
+                    onSearchQueryChange = { searchQuery = it },
+                    onSearchClose = {
+                        searchOpen = false
+                        searchQuery = ""
+                    },
+                    onSearchSubmit = { query ->
+                        val trimmed = query.trim()
+                        if (trimmed.isNotEmpty()) {
+                            searchQuery = trimmed
+                            searchPage = 1
+                            searchResultsQuery = trimmed
+                        }
+                    },
+                    onHistoryClick = {
+                        historyItems = HistoryStore.load(context)
+                        showHistory = true
+                    }
+                )
+                downloadToastMessage?.let { message ->
+                    key(downloadToastKey) {
+                        DownloadToastOverlay(
+                            message = message,
+                            onFinished = { downloadToastMessage = null }
+                        )
+                    }
+                }
+                PlaybackHost(
+                    request = downloadedPlaybackRequest,
+                    onClose = { downloadedPlaybackRequest = null }
+                )
+            }
+        }
+
         showGenres -> {
             Box(Modifier.fillMaxSize()) {
                 GenresRoute(
@@ -467,7 +514,14 @@ fun HomeRoute(
                         historyItems = HistoryStore.load(context)
                         showHistory = true
                     },
-                    onDownloadsClick = { showDownloads = true }
+                    onDownloadsClick = {
+                        showDownloads = true
+                        showGenres = false
+                        showHistory = false
+                        showPedidos = false
+                        searchOpen = false
+                        searchQuery = ""
+                    }
                 )
                 if (showPedidos) {
                     Box(
@@ -528,7 +582,15 @@ fun HomeRoute(
                         searchOpen = false
                         searchQuery = ""
                     },
-                    onDownloadsClick = { showDownloads = true },
+                    onDownloadsClick = {
+                        showDownloads = true
+                        showGenres = false
+                        showHistory = false
+                        showPedidos = false
+                        showContinueAll = false
+                        searchOpen = false
+                        searchQuery = ""
+                    },
                     onPedidosClick = { showPedidos = true },
                     onSearchQueryChange = { searchQuery = it },
                     onSearchClose = {

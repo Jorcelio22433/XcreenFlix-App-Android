@@ -128,6 +128,7 @@ import coil.compose.AsyncImage
 import com.xcreenflix.app.R
 import com.xcreenflix.app.data.DownloadEntry
 import com.xcreenflix.app.data.DownloadStore
+import com.xcreenflix.app.data.DownloadStore
 import com.xcreenflix.app.data.HomeRepository
 import com.xcreenflix.app.data.MediaItem
 import com.xcreenflix.app.data.MediaKind
@@ -155,7 +156,9 @@ data class PlaybackRequest(
     val episodeItem: MediaItem? = null,
     val artworkUrl: String? = null,
     val startPositionMs: Long = 0L,
-    val autoPlayInternal: Boolean = false
+    val autoPlayInternal: Boolean = false,
+    val saveHistory: Boolean = true,
+    val offlineDownloadId: String? = null
 )
 
 fun WatchProgressEntry.toPlaybackRequest(): PlaybackRequest = PlaybackRequest(
@@ -1582,18 +1585,28 @@ private fun InternalPlayerScreen(
     val saveProgressNow: () -> Unit = {
         val duration = durationMs
         if (duration > 0 && !preparing && !ended) {
-            WatchProgressStore.record(
-                context = context,
-                parent = request.item,
-                seasonNumber = currentSeason,
-                episodeNumber = currentEpisode,
-                artworkUrl = currentEpisodeMedia?.episodeStillUrl
-                    ?: request.episodeItem?.episodeStillUrl
-                    ?: request.artworkUrl
-                    ?: request.item.episodeStillUrl,
-                positionMs = currentPosition.toLong(),
-                durationMs = duration.toLong()
-            )
+            val downloadId = request.offlineDownloadId
+            if (downloadId != null) {
+                DownloadStore.updatePlaybackProgress(
+                    context = context,
+                    id = downloadId,
+                    positionMs = currentPosition.toLong(),
+                    durationMs = duration.toLong()
+                )
+            } else if (request.saveHistory) {
+                WatchProgressStore.record(
+                    context = context,
+                    parent = request.item,
+                    seasonNumber = currentSeason,
+                    episodeNumber = currentEpisode,
+                    artworkUrl = currentEpisodeMedia?.episodeStillUrl
+                        ?: request.episodeItem?.episodeStillUrl
+                        ?: request.artworkUrl
+                        ?: request.item.episodeStillUrl,
+                    positionMs = currentPosition.toLong(),
+                    durationMs = duration.toLong()
+                )
+            }
         }
     }
 
@@ -2217,7 +2230,17 @@ private fun InternalPlayerScreen(
                                     isPlaying = false
                                     buffering = false
                                     ended = true
-                                    WatchProgressStore.complete(context, request.item, currentSeason, currentEpisode)
+                                    val completedDownloadId = request.offlineDownloadId
+                                    if (completedDownloadId != null) {
+                                        DownloadStore.updatePlaybackProgress(
+                                            context = context,
+                                            id = completedDownloadId,
+                                            positionMs = 0L,
+                                            durationMs = durationMs.toLong()
+                                        )
+                                    } else if (request.saveHistory) {
+                                        WatchProgressStore.complete(context, request.item, currentSeason, currentEpisode)
+                                    }
                                     locked = false
                                     unlockVisible = false
                                     showSpeedPicker = false
