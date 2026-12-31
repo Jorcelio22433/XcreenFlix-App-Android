@@ -102,6 +102,7 @@ private val DownloadBg = Color.Black
 private val DownloadCard = Color.White.copy(alpha = 0.055f)
 private val DownloadLine = Color.White.copy(alpha = 0.12f)
 private val DownloadAccent = Color(0xFFDCEBFF)
+private val DownloadCardHeight = 94.dp
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -381,6 +382,7 @@ private fun ActiveDownloadCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .height(DownloadCardHeight)
             .clip(shape)
             .background(DownloadCard)
             .border(1.dp, DownloadLine, shape)
@@ -404,38 +406,44 @@ private fun ActiveDownloadCard(
                     lineHeight = 18.sp
                 ),
                 color = Color.White,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             val subtitle = downloadSubtitle(entry)
             if (subtitle.isNotBlank()) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp
+                    ),
                     color = Color.White.copy(alpha = 0.62f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp)
+                    modifier = Modifier.padding(top = 1.dp)
                 )
             }
             val meta = downloadMeta(entry)
             if (meta.isNotBlank()) {
                 Text(
                     text = meta,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.5.sp,
+                        lineHeight = 13.sp
+                    ),
                     color = Color.White.copy(alpha = 0.46f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp)
+                    modifier = Modifier.padding(top = 1.dp)
                 )
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
             DownloadProgressBar(
                 progress = entry.progress,
                 modifier = Modifier.fillMaxWidth(0.68f),
-                height = 5
+                height = 4
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(3.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -444,6 +452,7 @@ private fun ActiveDownloadCard(
                     text = statusLabel(entry),
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontSize = 10.5.sp,
+                        lineHeight = 13.sp,
                         fontWeight = FontWeight.Medium
                     ),
                     color = Color.White.copy(alpha = 0.78f),
@@ -453,7 +462,10 @@ private fun ActiveDownloadCard(
                 if (entry.totalBytes > 0L) {
                     Text(
                         text = "${formatBytes(entry.downloadedBytes)} / ${formatBytes(entry.totalBytes)}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.5.sp,
+                            lineHeight = 13.sp
+                        ),
                         color = Color.White.copy(alpha = 0.44f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -462,75 +474,76 @@ private fun ActiveDownloadCard(
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
-                Box(
-                    modifier = Modifier.size(42.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val stroke = 2.5.dp.toPx()
-                        val ringTopLeft = Offset(stroke / 2f, stroke / 2f)
-                        val ringSize = Size(
-                            width = size.width - stroke,
-                            height = size.height - stroke
-                        )
-                        drawArc(
-                            color = Color.White.copy(alpha = 0.12f),
-                            startAngle = -90f,
-                            sweepAngle = 360f,
-                            useCenter = false,
-                            topLeft = ringTopLeft,
-                            size = ringSize,
-                            style = Stroke(width = stroke, cap = StrokeCap.Round)
-                        )
-                        val sweep = when (entry.status) {
-                            DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> entry.progress * 360f
-                            DownloadStatus.PAUSED, DownloadStatus.FAILED -> entry.progress * 360f
-                            DownloadStatus.COMPLETED -> 360f
-                        }
-                        if (sweep > 0f) {
-                            drawArc(
-                                brush = Brush.sweepGradient(
-                                    listOf(DownloadAccent, Color.White, DownloadAccent)
-                                ),
-                                startAngle = -90f,
-                                sweepAngle = sweep,
-                                useCenter = false,
-                                topLeft = ringTopLeft,
-                                size = ringSize,
-                                style = Stroke(width = stroke, cap = StrokeCap.Round)
-                            )
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.10f))
-                            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                            .clickable {
-                                when (entry.status) {
-                                    DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> onPause()
-                                    DownloadStatus.PAUSED -> onResume()
-                                    DownloadStatus.FAILED -> onRetry()
-                                    DownloadStatus.COMPLETED -> onMore()
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val icon: ImageVector = when (entry.status) {
-                            DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> Icons.Rounded.Pause
-                            DownloadStatus.PAUSED -> Icons.Rounded.PlayArrow
-                            DownloadStatus.FAILED -> Icons.Rounded.Refresh
-                            DownloadStatus.COMPLETED -> Icons.Rounded.PlayArrow
-                        }
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = statusLabel(entry),
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Box(
+            modifier = Modifier.size(42.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val stroke = 2.5.dp.toPx()
+                val ringTopLeft = Offset(stroke / 2f, stroke / 2f)
+                val ringSize = Size(
+                    width = size.width - stroke,
+                    height = size.height - stroke
+                )
+                drawArc(
+                    color = Color.White.copy(alpha = 0.12f),
+                    startAngle = -90f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = ringTopLeft,
+                    size = ringSize,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                )
+                val sweep = when (entry.status) {
+                    DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> entry.progress * 360f
+                    DownloadStatus.PAUSED, DownloadStatus.FAILED -> entry.progress * 360f
+                    DownloadStatus.COMPLETED -> 360f
                 }
+                if (sweep > 0f) {
+                    drawArc(
+                        brush = Brush.sweepGradient(
+                            listOf(DownloadAccent, Color.White, DownloadAccent)
+                        ),
+                        startAngle = -90f,
+                        sweepAngle = sweep,
+                        useCenter = false,
+                        topLeft = ringTopLeft,
+                        size = ringSize,
+                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.10f))
+                    .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                    .clickable {
+                        when (entry.status) {
+                            DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> onPause()
+                            DownloadStatus.PAUSED -> onResume()
+                            DownloadStatus.FAILED -> onRetry()
+                            DownloadStatus.COMPLETED -> onMore()
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                val icon: ImageVector = when (entry.status) {
+                    DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> Icons.Rounded.Pause
+                    DownloadStatus.PAUSED -> Icons.Rounded.PlayArrow
+                    DownloadStatus.FAILED -> Icons.Rounded.Refresh
+                    DownloadStatus.COMPLETED -> Icons.Rounded.PlayArrow
+                }
+                Icon(
+                    imageVector = icon,
+                    contentDescription = statusLabel(entry),
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }
@@ -546,6 +559,7 @@ private fun CompletedDownloadCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .height(DownloadCardHeight)
             .clip(shape)
             .background(DownloadCard)
             .border(1.dp, DownloadLine, shape)
@@ -570,18 +584,21 @@ private fun CompletedDownloadCard(
                     lineHeight = 18.sp
                 ),
                 color = Color.White,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             val subtitle = downloadSubtitle(entry)
             if (subtitle.isNotBlank()) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp
+                    ),
                     color = Color.White.copy(alpha = 0.62f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp)
+                    modifier = Modifier.padding(top = 1.dp)
                 )
             }
             val meta = buildList {
@@ -592,11 +609,14 @@ private fun CompletedDownloadCard(
             }.joinToString(" • ")
             Text(
                 text = meta,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.5.sp,
+                    lineHeight = 13.sp
+                ),
                 color = Color.White.copy(alpha = 0.48f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 4.dp)
+                modifier = Modifier.padding(top = 2.dp)
             )
             val duration = entry.playbackDurationMs
             val position = entry.playbackPositionMs
@@ -608,13 +628,14 @@ private fun CompletedDownloadCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp),
+                        .padding(top = 3.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "Continuar em ${formatPlaybackTime(position)}",
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontSize = 10.5.sp,
+                            lineHeight = 13.sp,
                             fontWeight = FontWeight.Medium
                         ),
                         color = DownloadAccent,
@@ -624,11 +645,14 @@ private fun CompletedDownloadCard(
                     )
                     Text(
                         text = "${(fraction * 100f).toInt()}%",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.5.sp,
+                            lineHeight = 13.sp
+                        ),
                         color = DownloadAccent.copy(alpha = 0.78f)
                     )
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(3.dp))
                 DownloadProgressBar(
                     progress = fraction,
                     modifier = Modifier.fillMaxWidth(0.68f),
