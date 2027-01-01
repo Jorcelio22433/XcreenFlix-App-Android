@@ -43,7 +43,8 @@ private enum class AppScreen {
     Splash,
     Onboarding,
     Login,
-    Home
+    Home,
+    OfflineDownloads
 }
 
 class MainActivity : ComponentActivity() {
@@ -59,6 +60,12 @@ class MainActivity : ComponentActivity() {
             PackageManager.PERMISSION_GRANTED
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7100)
+        }
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), 7101)
         }
         runCatching { DownloadService.resumePending(applicationContext) }
         enableEdgeToEdge(
@@ -93,6 +100,9 @@ class MainActivity : ComponentActivity() {
                                     } else {
                                         AppScreen.Onboarding
                                     }
+                                },
+                                onOfflineDownloads = {
+                                    screen = AppScreen.OfflineDownloads
                                 }
                             )
 
@@ -115,6 +125,11 @@ class MainActivity : ComponentActivity() {
                             )
 
                             AppScreen.Home -> HomeRoute()
+
+                            AppScreen.OfflineDownloads -> HomeRoute(
+                                offlineDownloadsOnly = true,
+                                onOfflineExit = { finish() }
+                            )
                         }
                     }
                 }

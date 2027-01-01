@@ -413,6 +413,11 @@ class DownloadService : Service() {
                             throw e
                         } catch (_: Exception) {
                         }
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                DownloadStore.exportToPublicStorage(this@DownloadService, done)
+                            }
+                        }
                         showResultNotification(done, completed = true)
                     }
                     return

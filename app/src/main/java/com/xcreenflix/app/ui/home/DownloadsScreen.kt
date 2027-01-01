@@ -1,5 +1,6 @@
 package com.xcreenflix.app.ui.home
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -52,6 +53,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SmartDisplay
@@ -91,10 +93,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.xcreenflix.app.data.DownloadEntry
+import com.xcreenflix.app.data.DownloadExportResult
 import com.xcreenflix.app.data.DownloadStatus
+import com.xcreenflix.app.data.DownloadStore
 import com.xcreenflix.app.ui.components.ShimmerBox
 import java.util.Locale
 import kotlin.math.PI
@@ -153,6 +159,7 @@ private fun episodeCountLabel(count: Int): String {
 @Composable
 fun DownloadsScreen(
     entries: List<DownloadEntry>,
+    offlineOnly: Boolean = false,
     onBack: () -> Unit,
     onPlay: (DownloadEntry) -> Unit,
     onPause: (DownloadEntry) -> Unit,
@@ -212,8 +219,10 @@ fun DownloadsScreen(
         }
     }
 
-    val pagerState = rememberPagerState(pageCount = { 2 })
+    val pagerState = rememberPagerState(pageCount = { if (offlineOnly) 1 else 2 })
     val scope = rememberCoroutineScope()
+    val listBottomPadding = if (offlineOnly) 24.dp else 128.dp
+    val emptyBottomPadding = if (offlineOnly) 24.dp else 88.dp
 
     fun showSoon(message: String) {
         scope.launch {
@@ -235,7 +244,7 @@ fun DownloadsScreen(
         ) {
             if (searchActive) {
                 Spacer(Modifier.height(54.dp))
-            } else {
+            } else if (!offlineOnly) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -261,14 +270,32 @@ fun DownloadsScreen(
                         )
                     }
                 }
+            } else {
+                Spacer(Modifier.height(8.dp))
             }
 
-            DownloadTopTabs(
-                selected = pagerState.currentPage,
-                activeCount = active.size,
-                completedCount = completed.size,
-                onSelect = { page -> scope.launch { pagerState.animateScrollToPage(page) } }
-            )
+            if (offlineOnly) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                ) {
+                    DownloadTab(
+                        label = "Baixados",
+                        count = completed.size,
+                        selected = true,
+                        onClick = {},
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            } else {
+                DownloadTopTabs(
+                    selected = pagerState.currentPage,
+                    activeCount = active.size,
+                    completedCount = completed.size,
+                    onSelect = { page -> scope.launch { pagerState.animateScrollToPage(page) } }
+                )
+            }
 
             HorizontalPager(
                 state = pagerState,
@@ -276,14 +303,14 @@ fun DownloadsScreen(
                     .fillMaxWidth()
                     .weight(1f)
             ) { page ->
-                if (page == 0) {
+                if (!offlineOnly && page == 0) {
                     if (active.isEmpty()) {
                         DownloadEmptyState(
                             title = "Nenhum download em andamento",
                             subtitle = "Quando começares a baixar um filme ou episódio, o progresso aparece aqui.",
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(bottom = 88.dp)
+                                .padding(bottom = emptyBottomPadding)
                         )
                     } else {
                         LazyColumn(
@@ -292,7 +319,7 @@ fun DownloadsScreen(
                                 start = 16.dp,
                                 end = 16.dp,
                                 top = 10.dp,
-                                bottom = 128.dp
+                                bottom = listBottomPadding
                             ),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
@@ -316,7 +343,7 @@ fun DownloadsScreen(
                                 subtitle = "Os filmes e episódios que terminares de baixar ficam aqui para veres offline.",
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(bottom = 88.dp)
+                                    .padding(bottom = emptyBottomPadding)
                             )
                         }
 
@@ -327,7 +354,7 @@ fun DownloadsScreen(
                                     start = 16.dp,
                                     end = 16.dp,
                                     top = 10.dp,
-                                    bottom = 128.dp
+                                    bottom = listBottomPadding
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
@@ -358,7 +385,7 @@ fun DownloadsScreen(
                                         start = 16.dp,
                                         end = 16.dp,
                                         top = 10.dp,
-                                        bottom = 128.dp
+                                        bottom = listBottomPadding
                                     ),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
@@ -400,7 +427,7 @@ fun DownloadsScreen(
                                         start = 16.dp,
                                         end = 16.dp,
                                         top = 10.dp,
-                                        bottom = 128.dp
+                                        bottom = listBottomPadding
                                     ),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
@@ -429,28 +456,34 @@ fun DownloadsScreen(
             )
         }
 
-        BottomNav(
-            modifier = Modifier.align(Alignment.BottomCenter),
-            selectedIndex = 2,
-            onSelect = { index ->
-                when (index) {
-                    0 -> onHomeClick()
-                    1 -> onGenresClick()
-                    2 -> {}
-                    else -> scope.launch {
-                        snackbarHostState.currentSnackbarData?.dismiss()
-                        snackbarHostState.showSnackbar("Conta na próxima etapa.")
+        if (!offlineOnly) {
+            BottomNav(
+                modifier = Modifier.align(Alignment.BottomCenter),
+                selectedIndex = 2,
+                onSelect = { index ->
+                    when (index) {
+                        0 -> onHomeClick()
+                        1 -> onGenresClick()
+                        2 -> {}
+                        else -> scope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            snackbarHostState.showSnackbar("Conta na próxima etapa.")
+                        }
                     }
                 }
-            }
-        )
+            )
+        }
 
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 98.dp, start = 20.dp, end = 20.dp)
+                .padding(
+                    bottom = if (offlineOnly) 24.dp else 98.dp,
+                    start = 20.dp,
+                    end = 20.dp
+                )
         )
 
         sheetEntry?.let { entry ->
@@ -1280,6 +1313,9 @@ private fun DownloadActionSheet(
     onRetry: () -> Unit,
     onRemove: () -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var saving by remember(entry.id) { mutableStateOf(false) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -1337,6 +1373,36 @@ private fun DownloadActionSheet(
                     },
                     onClick = onPlay
                 )
+                Spacer(Modifier.height(8.dp))
+                DownloadSheetAction(
+                    icon = Icons.Rounded.Save,
+                    label = if (saving) "A guardar..." else "Salvar",
+                    enabled = !saving,
+                    onClick = {
+                        saving = true
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    DownloadStore.exportToPublicStorage(
+                                        context.applicationContext,
+                                        entry
+                                    )
+                                }.getOrDefault(DownloadExportResult.FAILED)
+                            }
+                            saving = false
+                            val message = when (result) {
+                                DownloadExportResult.SAVED ->
+                                    "Guardado em Download/XcreenFlix"
+                                DownloadExportResult.EXISTS ->
+                                    "Este conteúdo já está guardado no armazenamento."
+                                DownloadExportResult.FAILED ->
+                                    "Não foi possível salvar no armazenamento."
+                            }
+                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                            onDismiss()
+                        }
+                    }
+                )
             } else {
                 when (entry.status) {
                     DownloadStatus.PAUSED -> DownloadSheetAction(
@@ -1370,16 +1436,18 @@ private fun DownloadActionSheet(
 private fun DownloadSheetAction(
     icon: ImageVector,
     label: String,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     val shape = RoundedCornerShape(16.dp)
+    val contentColor = if (enabled) Color.White else Color.White.copy(alpha = 0.42f)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
             .background(Color.White.copy(alpha = 0.055f))
             .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1393,7 +1461,7 @@ private fun DownloadSheetAction(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = Color.White,
+                tint = contentColor,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -1404,7 +1472,7 @@ private fun DownloadSheetAction(
                 fontWeight = FontWeight.Medium,
                 fontSize = 14.5.sp
             ),
-            color = Color.White
+            color = contentColor
         )
     }
 }

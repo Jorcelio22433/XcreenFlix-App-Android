@@ -197,6 +197,8 @@ private fun MediaItem.forContentDetails(): MediaItem {
 
 @Composable
 fun HomeRoute(
+    offlineDownloadsOnly: Boolean = false,
+    onOfflineExit: () -> Unit = {},
     viewModel: HomeViewModel = viewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -214,7 +216,7 @@ fun HomeRoute(
     var recommendationsSpec by remember { mutableStateOf<RecommendationsSpec?>(null) }
     var recommendationsOverDetail by remember { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
-    var showDownloads by rememberSaveable { mutableStateOf(false) }
+    var showDownloads by rememberSaveable { mutableStateOf(offlineDownloadsOnly) }
     var downloadToastMessage by remember { mutableStateOf<String?>(null) }
     var downloadToastKey by remember { mutableIntStateOf(0) }
     var downloadedPlaybackRequest by remember { mutableStateOf<PlaybackRequest?>(null) }
@@ -419,10 +421,15 @@ fun HomeRoute(
             Box(modifier = Modifier.fillMaxSize()) {
                 DownloadsScreen(
                     entries = downloads,
+                    offlineOnly = offlineDownloadsOnly,
                     onBack = {
-                        showDownloads = false
-                        searchOpen = false
-                        searchQuery = ""
+                        if (offlineDownloadsOnly) {
+                            onOfflineExit()
+                        } else {
+                            showDownloads = false
+                            searchOpen = false
+                            searchQuery = ""
+                        }
                     },
                     onPlay = playDownloaded,
                     onPause = { DownloadService.pause(context.applicationContext, it.id) },

@@ -1,11 +1,19 @@
 package com.xcreenflix.app.data
 
+import android.Manifest
+import android.content.ContentValues
 import android.content.Context
+import android.content.pm.PackageManager
+import android.media.MediaScannerConnection
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
+import android.provider.MediaStore
+import androidx.annotation.RequiresApi
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import java.io.File
+import java.io.FileOutputStream
 import java.text.Normalizer
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +25,12 @@ enum class DownloadStatus {
     DOWNLOADING,
     PAUSED,
     COMPLETED,
+    FAILED
+}
+
+enum class DownloadExportResult {
+    SAVED,
+    EXISTS,
     FAILED
 }
 
@@ -461,6 +475,238 @@ object DownloadStore {
             format.contains("mkv") || path.endsWith(".mkv", true) -> "mkv"
             format.contains("m3u8") || format.contains("hls") || path.endsWith(".m3u8", true) -> "m3u8"
             else -> "mp4"
+        }
+    }
+
+    fun exportToPublicStorage(context: Context, entry: DownloadEntry): DownloadExportResult {
+        val source = entry.localFile?.takeIf { it.isFile && it.length() > 0L }
+            ?: return DownloadExportResult.FAILED
+        val appContext = context.applicationContext
+        val isMovie = entry.item.kind == MediaKind.MOVIE ||
+            (entry.seasonNumber == null && entry.episodeNumber == null)
+        val segments = mutableListOf("XcreenFlix")
+        if (isMovie) {
+            segments += "Filmes"
+        } else {
+            segments += safeFolderName(entry.item.title.ifBlank { entry.item.slug ?: "XcreenFlix" })
+            entry.seasonNumber?.let { segments += "${it}T" }
+        }
+        val extension = source.extension.ifBlank { "mp4" }
+        val videoName = fileNameFor(
+            item = entry.item,
+            season = entry.seasonNumber,
+            episode = entry.episodeNumber,
+            id = entry.id,
+            extension = extension
+        )
+        val artwork = entry.localArtworkFile
+        val artworkName = artwork?.let {
+            "${videoName.substringBeforeLast('.')}.jpg"
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val directory = Environment.DIRECTORY_DOWNLOADS + "/" +
+                segments.joinToString("/")
+            if (mediaStoreFileExists(appContext, directory, videoName)) {
+                return DownloadExportResult.EXISTS
+            }
+            val videoOk = writeMediaStoreFile(
+                context = appContext,
+                source = source,
+                relativeDir = directory,
+                displayName = videoName,
+                mimeType = mimeTypeFor(extension)
+            )
+            if (videoOk && artwork != null && artworkName != null &&
+                !mediaStoreFileExists(appContext, directory, artworkName)
+            ) {
+                writeMediaStoreFile(
+                    context = appContext,
+                    source = artwork,
+                    relativeDir = directory,
+                    displayName = artworkName,
+                    mimeType = "image/jpeg"
+                )
+            }
+            return if (videoOk) {
+                DownloadExportResult.SAVED
+            } else {
+                DownloadExportResult.FAILED
+            }
+        }
+        if (appContext.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return DownloadExportResult.FAILED
+        }
+        val directory = legacyExportDir(segments)
+        val target = File(directory, videoName)
+        if (target.isFile && target.length() > 0L) {
+            return DownloadExportResult.EXISTS
+        }
+        val videoOk = writeLegacyFile(source, target)
+        if (videoOk) {
+            val scanned = mutableListOf(target.absolutePath)
+            val mimes = mutableListOf(mimeTypeFor(extension))
+            if (artwork != null && artworkName != null) {
+                val artworkTarget = File(directory, artworkName)
+                if (!artworkTarget.isFile || artworkTarget.length() <= 0L) {
+                    if (writeLegacyFile(artwork, artworkTarget)) {
+                        scanned += artworkTarget.absolutePath
+                        mimes += "image/jpeg"
+                    }
+                }
+            }
+            runCatching {
+                MediaScannerConnection.scanFile(
+                    appContext,
+                    scanned.toTypedArray(),
+                    mimes.toTypedArray(),
+                    null
+                )
+            }
+        }
+        return if (videoOk) {
+            DownloadExportResult.SAVED
+        } else {
+            DownloadExportResult.FAILED
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun mediaStoreFileExists(
+        context: Context,
+        relativeDir: String,
+        displayName: String
+    ): Boolean {
+        var exists = false
+        runCatching {
+            context.contentResolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                arrayOf(
+                    MediaStore.MediaColumns._ID,
+                    MediaStore.MediaColumns.RELATIVE_PATH
+                ),
+                "${MediaStore.MediaColumns.DISPLAY_NAME}=?",
+                arrayOf(displayName),
+                null
+            )?.use { cursor ->
+                val pathIndex = cursor.getColumnIndexOrThrow(
+                    MediaStore.MediaColumns.RELATIVE_PATH
+                )
+                while (cursor.moveToNext()) {
+                    val storedPath = cursor.getString(pathIndex)
+                        .orEmpty()
+                        .trimEnd('/')
+                    if (storedPath.equals(relativeDir.trimEnd('/'), ignoreCase = true)) {
+                        exists = true
+                        break
+                    }
+                }
+            }
+        }
+        return exists
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun writeMediaStoreFile(
+        context: Context,
+        source: File,
+        relativeDir: String,
+        displayName: String,
+        mimeType: String
+    ): Boolean {
+        val resolver = context.contentResolver
+        val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        runCatching {
+            resolver.query(
+                collection,
+                arrayOf(
+                    MediaStore.MediaColumns._ID,
+                    MediaStore.MediaColumns.RELATIVE_PATH
+                ),
+                "${MediaStore.MediaColumns.DISPLAY_NAME}=?",
+                arrayOf(displayName),
+                null
+            )?.use { cursor ->
+                val idIndex = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                val pathIndex = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)
+                while (cursor.moveToNext()) {
+                    val storedPath = cursor.getString(pathIndex)
+                        .orEmpty()
+                        .trimEnd('/')
+                    if (storedPath.equals(relativeDir.trimEnd('/'), ignoreCase = true)) {
+                        val id = cursor.getLong(idIndex)
+                        runCatching {
+                            resolver.delete(
+                                collection,
+                                "${MediaStore.MediaColumns._ID}=?",
+                                arrayOf(id.toString())
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relativeDir)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = runCatching {
+            resolver.insert(collection, values)
+        }.getOrNull() ?: return false
+        return try {
+            resolver.openOutputStream(uri)?.use { out ->
+                source.inputStream().use { input ->
+                    input.copyTo(out, 64 * 1024)
+                }
+            } ?: error("Sem stream de saída")
+            val done = ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }
+            resolver.update(uri, done, null, null)
+            true
+        } catch (_: Exception) {
+            runCatching { resolver.delete(uri, null, null) }
+            false
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun legacyExportDir(segments: List<String>): File {
+        val downloads = Environment.getExternalStoragePublicDirectory(
+            Environment.DIRECTORY_DOWNLOADS
+        )
+        val directory = File(downloads, segments.joinToString(File.separator))
+        if (!directory.exists()) directory.mkdirs()
+        return directory
+    }
+
+    private fun writeLegacyFile(source: File, target: File): Boolean {
+        return runCatching {
+            target.parentFile?.let { if (!it.exists()) it.mkdirs() }
+            val part = File(target.absolutePath + ".part")
+            source.inputStream().use { input ->
+                FileOutputStream(part).use { output ->
+                    input.copyTo(output, 64 * 1024)
+                }
+            }
+            if (target.exists()) target.delete()
+            if (!part.renameTo(target)) {
+                part.copyTo(target, overwrite = true)
+                part.delete()
+            }
+            target.exists()
+        }.getOrDefault(false)
+    }
+
+    private fun mimeTypeFor(extension: String): String {
+        return when (extension.lowercase(Locale.ROOT)) {
+            "webm" -> "video/webm"
+            "mkv" -> "video/x-matroska"
+            "m3u8" -> "application/vnd.apple.mpegurl"
+            else -> "video/mp4"
         }
     }
 }

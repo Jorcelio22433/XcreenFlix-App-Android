@@ -73,6 +73,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.xcreenflix.app.R
+import com.xcreenflix.app.data.DownloadStatus
+import com.xcreenflix.app.data.DownloadStore
 import com.xcreenflix.app.ui.theme.XfMuted
 import com.xcreenflix.app.ui.theme.XfRed
 import com.xcreenflix.app.ui.theme.XfSurface
@@ -87,7 +89,8 @@ private enum class StartStage {
 
 @Composable
 fun SplashScreen(
-    onFinished: () -> Unit
+    onFinished: () -> Unit,
+    onOfflineDownloads: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var stage by remember { mutableStateOf(StartStage.Splash) }
@@ -100,10 +103,17 @@ fun SplashScreen(
         onFinished()
     }
 
+    fun openOfflineDownloads() {
+        if (finished) return
+        finished = true
+        onOfflineDownloads()
+    }
+
     fun retry() {
         if (finished) return
         when {
             hasInternet(context) -> finish()
+            hasOfflineDownloads(context) -> openOfflineDownloads()
             else -> offlineStep = if (offlineStep == 0) 1 else 0 // alterna entre os dois diálogos
         }
     }
@@ -112,6 +122,8 @@ fun SplashScreen(
         delay(2200)
         if (hasInternet(context)) {
             finish()
+        } else if (hasOfflineDownloads(context)) {
+            openOfflineDownloads()
         } else {
             stage = StartStage.Offline
         }
@@ -376,6 +388,15 @@ private fun hasInternet(context: Context): Boolean {
     val capabilities = manager.getNetworkCapabilities(network) ?: return false
     return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
         capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+}
+
+private fun hasOfflineDownloads(context: Context): Boolean {
+    return runCatching {
+        DownloadStore.list(context).any { entry ->
+            entry.status == DownloadStatus.COMPLETED &&
+                entry.localFile?.let { it.isFile && it.length() > 0L } == true
+        }
+    }.getOrDefault(false)
 }
 
 private val TELEGRAM_URL = com.xcreenflix.app.ui.components.TELEGRAM_SUPPORT_URL

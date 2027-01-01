@@ -1711,29 +1711,6 @@ private fun EpisodesFullScreen(
                     )
                 }
             }
-            if (episodes.isNotEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .height(28.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color.White.copy(alpha = 0.14f))
-                        .border(
-                            1.dp,
-                            Color.White.copy(alpha = 0.22f),
-                            RoundedCornerShape(8.dp)
-                        )
-                        .padding(horizontal = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = episodes.size.toString(),
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                }
-            }
             IconButton(
                 onClick = {
                     selectedDownloadKeys = emptySet()
@@ -2045,7 +2022,7 @@ private fun EpisodesFullScreen(
                                 Spacer(Modifier.width(10.dp))
                                 Box(
                                     modifier = Modifier
-                                        .size(26.dp)
+                                        .size(20.dp)
                                         .clip(CircleShape)
                                         .background(
                                             if (selected) {
@@ -2055,7 +2032,7 @@ private fun EpisodesFullScreen(
                                             }
                                         )
                                         .border(
-                                            1.5.dp,
+                                            1.dp,
                                             if (selected) {
                                                 Color.White
                                             } else {
@@ -2070,7 +2047,7 @@ private fun EpisodesFullScreen(
                                             imageVector = Icons.Rounded.Check,
                                             contentDescription = "Selecionado",
                                             tint = Color.Black,
-                                            modifier = Modifier.size(17.dp)
+                                            modifier = Modifier.size(13.dp)
                                         )
                                     }
                                 }
@@ -2106,7 +2083,7 @@ private fun EpisodesFullScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(22.dp)
+                                    .size(18.dp)
                                     .clip(CircleShape)
                                     .background(
                                         if (allSelected) {
@@ -2116,7 +2093,7 @@ private fun EpisodesFullScreen(
                                         }
                                     )
                                     .border(
-                                        1.5.dp,
+                                        1.dp,
                                         if (allSelected) {
                                             Color.White
                                         } else {
@@ -2131,7 +2108,7 @@ private fun EpisodesFullScreen(
                                         imageVector = Icons.Rounded.Check,
                                         contentDescription = "Todos selecionados",
                                         tint = Color.Black,
-                                        modifier = Modifier.size(15.dp)
+                                        modifier = Modifier.size(12.dp)
                                     )
                                 }
                             }
