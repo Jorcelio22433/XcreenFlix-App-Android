@@ -42,7 +42,9 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
@@ -104,6 +106,49 @@ private val DownloadLine = Color.White.copy(alpha = 0.12f)
 private val DownloadAccent = Color(0xFFDCEBFF)
 private val DownloadCardHeight = 94.dp
 
+private data class DownloadSeriesFolder(
+    val key: String,
+    val title: String,
+    val entries: List<DownloadEntry>,
+    val seasons: List<Int>
+)
+
+private fun buildDownloadFolders(entries: List<DownloadEntry>): List<DownloadSeriesFolder> {
+    return entries.groupBy { downloadSeriesKey(it) }.map { (key, group) ->
+        val sorted = group.sortedWith(
+            compareBy<DownloadEntry> { it.seasonNumber ?: Int.MAX_VALUE }
+                .thenBy { it.episodeNumber ?: Int.MAX_VALUE }
+                .thenBy { it.title.lowercase(Locale.ROOT) }
+        )
+        val title = sorted.firstNotNullOfOrNull {
+            it.item.title.takeIf { value -> value.isNotBlank() }
+        } ?: sorted.firstOrNull()?.title.orEmpty()
+        DownloadSeriesFolder(
+            key = key,
+            title = title.ifBlank { "XcreenFlix" },
+            entries = sorted,
+            seasons = sorted.mapNotNull { it.seasonNumber }.distinct().sorted()
+        )
+    }.sortedBy { it.title.lowercase(Locale.ROOT) }
+}
+
+private fun downloadSeriesKey(entry: DownloadEntry): String {
+    val slug = entry.item.slug?.takeIf { it.isNotBlank() }
+    return slug?.lowercase(Locale.ROOT) ?: entry.item.id.toString()
+}
+
+private fun folderSummary(folder: DownloadSeriesFolder): String {
+    if (folder.seasons.isEmpty()) {
+        return if (folder.entries.size == 1) "Concluído" else "${folder.entries.size} itens"
+    }
+    val seasons = folder.seasons.joinToString(" • ") { "${it}T" }
+    return "$seasons • ${episodeCountLabel(folder.entries.size)}"
+}
+
+private fun episodeCountLabel(count: Int): String {
+    return if (count == 1) "1 episódio" else "$count episódios"
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DownloadsScreen(
@@ -124,8 +169,6 @@ fun DownloadsScreen(
     onSearchSubmit: (String) -> Unit = {},
     onHistoryClick: () -> Unit = {}
 ) {
-    BackHandler(enabled = searchActive) { onSearchClose() }
-    BackHandler(enabled = !searchActive) { onBack() }
     val snackbarHostState = remember { SnackbarHostState() }
     var sheetEntryId by remember { mutableStateOf<String?>(null) }
     val sheetEntry = entries.firstOrNull { it.id == sheetEntryId }
@@ -136,6 +179,37 @@ fun DownloadsScreen(
     val completed = remember(entries) {
         entries.filter { it.status == DownloadStatus.COMPLETED }
             .sortedByDescending { it.updatedAt }
+    }
+    var selectedSeriesKey by remember { mutableStateOf<String?>(null) }
+    var selectedSeason by remember { mutableStateOf<Int?>(null) }
+    val folders = remember(completed) { buildDownloadFolders(completed) }
+    val selectedFolder = folders.firstOrNull { it.key == selectedSeriesKey }
+
+    LaunchedEffect(folders) {
+        val folder = folders.firstOrNull { it.key == selectedSeriesKey }
+        if (selectedSeriesKey != null && folder == null) {
+            selectedSeriesKey = null
+            selectedSeason = null
+        } else if (selectedSeason != null && folder?.seasons?.contains(selectedSeason) != true) {
+            selectedSeason = null
+        }
+    }
+
+    val leaveFolderLevel: () -> Unit = {
+        if (selectedSeason != null) {
+            selectedSeason = null
+        } else {
+            selectedSeriesKey = null
+            selectedSeason = null
+        }
+    }
+    BackHandler(enabled = searchActive) { onSearchClose() }
+    BackHandler(enabled = !searchActive) {
+        if (selectedSeriesKey != null) {
+            leaveFolderLevel()
+        } else {
+            onBack()
+        }
     }
 
     val pagerState = rememberPagerState(pageCount = { 2 })
@@ -202,36 +276,27 @@ fun DownloadsScreen(
                     .fillMaxWidth()
                     .weight(1f)
             ) { page ->
-                val list = if (page == 0) active else completed
-                if (list.isEmpty()) {
-                    DownloadEmptyState(
-                        title = if (page == 0) {
-                            "Nenhum download em andamento"
-                        } else {
-                            "Nenhum download concluído ainda"
-                        },
-                        subtitle = if (page == 0) {
-                            "Quando começares a baixar um filme ou episódio, o progresso aparece aqui."
-                        } else {
-                            "Os filmes e episódios que terminares de baixar ficam aqui para veres offline."
-                        },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(bottom = 88.dp)
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = 10.dp,
-                            bottom = 128.dp
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(list, key = { it.id }) { entry ->
-                            if (page == 0) {
+                if (page == 0) {
+                    if (active.isEmpty()) {
+                        DownloadEmptyState(
+                            title = "Nenhum download em andamento",
+                            subtitle = "Quando começares a baixar um filme ou episódio, o progresso aparece aqui.",
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(bottom = 88.dp)
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = 10.dp,
+                                bottom = 128.dp
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(active, key = { it.id }) { entry ->
                                 ActiveDownloadCard(
                                     entry = entry,
                                     onMore = { sheetEntryId = entry.id },
@@ -239,12 +304,114 @@ fun DownloadsScreen(
                                     onResume = { onResume(entry) },
                                     onRetry = { onRetry(entry) }
                                 )
-                            } else {
-                                CompletedDownloadCard(
-                                    entry = entry,
-                                    onPlay = { onPlay(entry) },
-                                    onMore = { sheetEntryId = entry.id }
+                            }
+                        }
+                    }
+                } else {
+                    val folder = selectedFolder
+                    when {
+                        completed.isEmpty() -> {
+                            DownloadEmptyState(
+                                title = "Nenhum download concluído ainda",
+                                subtitle = "Os filmes e episódios que terminares de baixar ficam aqui para veres offline.",
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(bottom = 88.dp)
+                            )
+                        }
+
+                        folder == null -> {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = 10.dp,
+                                    bottom = 128.dp
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(folders, key = { it.key }) { item ->
+                                    DownloadFolderCard(
+                                        title = item.title,
+                                        subtitle = folderSummary(item),
+                                        artworkEntry = item.entries.first(),
+                                        onClick = {
+                                            selectedSeriesKey = item.key
+                                            selectedSeason = null
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        folder.seasons.isNotEmpty() && selectedSeason == null -> {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                DownloadFolderHeader(
+                                    title = folder.title,
+                                    subtitle = folderSummary(folder),
+                                    onBack = leaveFolderLevel
                                 )
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = 10.dp,
+                                        bottom = 128.dp
+                                    ),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    items(folder.seasons, key = { it }) { season ->
+                                        val seasonEntries = folder.entries.filter {
+                                            it.seasonNumber == season
+                                        }
+                                        DownloadFolderCard(
+                                            title = "${season}T",
+                                            subtitle = episodeCountLabel(seasonEntries.size),
+                                            artworkEntry = seasonEntries.first(),
+                                            onClick = { selectedSeason = season }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        else -> {
+                            val season = selectedSeason
+                            val episodes = if (season != null) {
+                                folder.entries.filter { it.seasonNumber == season }
+                            } else {
+                                folder.entries
+                            }
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                DownloadFolderHeader(
+                                    title = folder.title,
+                                    subtitle = if (season != null) {
+                                        "${season}T • ${episodeCountLabel(episodes.size)}"
+                                    } else {
+                                        "Filme"
+                                    },
+                                    onBack = leaveFolderLevel
+                                )
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = 10.dp,
+                                        bottom = 128.dp
+                                    ),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    items(episodes, key = { it.id }) { entry ->
+                                        CompletedDownloadCard(
+                                            entry = entry,
+                                            onPlay = { onPlay(entry) },
+                                            onMore = { sheetEntryId = entry.id }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -366,6 +533,132 @@ private fun DownloadTab(
                 .fillMaxWidth()
                 .height(2.dp)
                 .background(lineColor)
+        )
+    }
+}
+
+@Composable
+private fun DownloadFolderHeader(
+    title: String,
+    subtitle: String,
+    onBack: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 6.dp, end = 16.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TopBarIcon(
+            icon = Icons.AutoMirrored.Rounded.ArrowBack,
+            description = "Voltar",
+            onClick = onBack
+        )
+        Column(modifier = Modifier.padding(start = 4.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                    lineHeight = 21.sp
+                ),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp
+                ),
+                color = Color.White.copy(alpha = 0.52f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun DownloadFolderCard(
+    title: String,
+    subtitle: String,
+    artworkEntry: DownloadEntry,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(20.dp)
+    val artworkShape = RoundedCornerShape(14.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(DownloadCardHeight)
+            .clip(shape)
+            .background(DownloadCard)
+            .border(1.dp, DownloadLine, shape)
+            .clickable(onClick = onClick)
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .width(108.dp)
+                .height(74.dp)
+                .clip(artworkShape)
+                .background(Color.White.copy(alpha = 0.06f))
+                .border(1.dp, Color.White.copy(alpha = 0.10f), artworkShape)
+        ) {
+            DownloadArtworkImage(
+                entry = artworkEntry,
+                modifier = Modifier.fillMaxSize(),
+                shape = artworkShape
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(6.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .padding(5.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Download,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp
+                ),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp
+                ),
+                color = Color.White.copy(alpha = 0.62f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = "Abrir pasta",
+            tint = Color.White.copy(alpha = 0.62f),
+            modifier = Modifier.size(24.dp)
         )
     }
 }
@@ -680,47 +973,61 @@ private fun CompletedDownloadCard(
 }
 
 @Composable
+private fun DownloadArtworkImage(
+    entry: DownloadEntry,
+    modifier: Modifier = Modifier,
+    shape: RoundedCornerShape = RoundedCornerShape(14.dp)
+) {
+    val context = LocalContext.current
+    val imageData = entry.localArtworkFile
+        ?: entry.artworkUrl
+        ?: entry.item.episodeStillUrl
+        ?: entry.item.posterUrl
+        ?: entry.item.backdropUrl
+    SubcomposeAsyncImage(
+        model = ImageRequest.Builder(context)
+            .data(imageData)
+            .crossfade(true)
+            .build(),
+        contentDescription = entry.title,
+        contentScale = ContentScale.Crop,
+        modifier = modifier,
+        loading = { ShimmerBox(modifier = Modifier.fillMaxSize(), shape = shape) },
+        error = {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.White.copy(alpha = 0.05f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SmartDisplay,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.5f),
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+        }
+    )
+}
+
+@Composable
 private fun DownloadThumbnail(
     entry: DownloadEntry,
     modifier: Modifier = Modifier,
     showPlay: Boolean = false
 ) {
     val shape = RoundedCornerShape(14.dp)
-    val context = LocalContext.current
     Box(
         modifier = modifier
             .clip(shape)
             .background(Color.White.copy(alpha = 0.06f))
             .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
     ) {
-        val imageUrl = entry.artworkUrl
-            ?: entry.item.episodeStillUrl
-            ?: entry.item.posterUrl
-            ?: entry.item.backdropUrl
-        SubcomposeAsyncImage(
-            model = ImageRequest.Builder(context)
-                .data(imageUrl)
-                .crossfade(true)
-                .build(),
-            contentDescription = entry.title,
-            contentScale = ContentScale.Crop,
+        DownloadArtworkImage(
+            entry = entry,
             modifier = Modifier.fillMaxSize(),
-            loading = { ShimmerBox(modifier = Modifier.fillMaxSize(), shape = shape) },
-            error = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.White.copy(alpha = 0.05f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SmartDisplay,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.5f),
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-            }
+            shape = shape
         )
         if (showPlay) {
             Box(

@@ -28,6 +28,7 @@ data class DownloadEntry(
     val seasonNumber: Int? = null,
     val episodeNumber: Int? = null,
     val artworkUrl: String? = null,
+    val artworkPath: String? = null,
     val sourceUrl: String,
     val serverLabel: String? = null,
     val qualityLabel: String? = null,
@@ -59,6 +60,10 @@ data class DownloadEntry(
 
     val localFile: File?
         get() = localPath?.takeIf { it.isNotBlank() }?.let(::File)
+
+    val localArtworkFile: File?
+        get() = artworkPath?.takeIf { it.isNotBlank() }?.let(::File)
+            ?.takeIf { it.exists() && it.length() > 0L }
 }
 
 object DownloadStore {
@@ -79,13 +84,60 @@ object DownloadStore {
     private fun ensureLoaded(context: Context) {
         if (loaded) return
         val raw = prefs(context).getString(KEY, null)
-        _entries.value = runCatching {
+        val stored = runCatching {
             gson.fromJson<List<DownloadEntry>>(raw, type)
         }.getOrNull()
             .orEmpty()
             .filter { it.id.isNotBlank() && it.sourceUrl.isNotBlank() }
             .sortedByDescending { it.updatedAt }
+        val migrated = stored.map { migrateEntry(context, it) }
+        _entries.value = migrated
+        if (migrated != stored) persist(context)
         loaded = true
+    }
+
+    private fun migrateEntry(context: Context, entry: DownloadEntry): DownloadEntry {
+        if (entry.status != DownloadStatus.COMPLETED) return entry
+        val oldFile = entry.localFile ?: return entry
+        if (!oldFile.exists()) return entry
+        val targetDir = seasonDir(context, entry.item, entry.seasonNumber)
+        if (oldFile.parentFile?.absolutePath == targetDir.absolutePath) return entry
+        val extension = oldFile.extension.ifBlank { "mp4" }
+        val target = File(
+            targetDir,
+            fileNameFor(entry.item, entry.seasonNumber, entry.episodeNumber, entry.id, extension)
+        )
+        if (target.exists()) return entry
+        targetDir.mkdirs()
+        val moved = runCatching {
+            if (!oldFile.renameTo(target)) {
+                oldFile.copyTo(target, overwrite = true)
+                oldFile.delete()
+            }
+        }.isSuccess
+        if (!moved || !target.exists()) return entry
+        val oldArtwork = entry.artworkPath?.takeIf { it.isNotBlank() }?.let(::File)
+            ?.takeIf { it.exists() }
+        val newArtworkPath = if (oldArtwork != null) {
+            val dest = File(targetDir, artworkNameFor(target))
+            val artworkMoved = runCatching {
+                if (dest.exists()) dest.delete()
+                if (!oldArtwork.renameTo(dest)) {
+                    oldArtwork.copyTo(dest, overwrite = true)
+                    oldArtwork.delete()
+                }
+            }.isSuccess
+            if (artworkMoved && dest.exists()) dest.absolutePath else oldArtwork.absolutePath
+        } else {
+            entry.artworkPath
+        }
+        oldFile.parentFile?.let { dir ->
+            if (dir.listFiles()?.isEmpty() == true) runCatching { dir.delete() }
+        }
+        return entry.copy(
+            localPath = target.absolutePath,
+            artworkPath = newArtworkPath
+        )
     }
 
     private fun persist(context: Context) {
@@ -132,11 +184,14 @@ object DownloadStore {
         val now = System.currentTimeMillis()
         val id = idFor(item, season, episode)
         val existing = _entries.value.firstOrNull { it.id == id }
+        val targetDir = seasonDir(context, item, season)
         val file = existing?.localPath?.takeIf { it.isNotBlank() }?.let(::File)
-            ?: File(downloadsDir(context), fileNameFor(item, season, episode, id, source))
+            ?: File(targetDir, fileNameFor(item, season, episode, id, extensionFor(source)))
         if (existing?.status == DownloadStatus.COMPLETED && file.exists()) {
             return existing
         }
+        val artworkFile = existing?.artworkPath?.takeIf { it.isNotBlank() }?.let(::File)
+            ?: File(targetDir, artworkNameFor(file))
         val partial = File(file.absolutePath + ".part")
         val partialBytes = if (partial.exists()) partial.length() else 0L
         val entry = DownloadEntry(
@@ -150,6 +205,7 @@ object DownloadStore {
                 ?: item.episodeStillUrl
                 ?: item.backdropUrl
                 ?: item.posterUrl,
+            artworkPath = artworkFile.absolutePath,
             sourceUrl = source.externalUrl?.takeIf { it.startsWith("http") } ?: source.url,
             serverLabel = source.server?.takeIf { it.isNotBlank() }
                 ?: "Servidor ${source.serverIndex + 1}",
@@ -256,6 +312,16 @@ object DownloadStore {
     }
 
     @Synchronized
+    fun updateArtworkPath(context: Context, id: String, path: String): DownloadEntry? {
+        ensureLoaded(context)
+        val current = _entries.value.firstOrNull { it.id == id } ?: return null
+        if (current.artworkPath == path) return current
+        val entry = current.copy(artworkPath = path)
+        replaceLocked(context, entry)
+        return entry
+    }
+
+    @Synchronized
     fun complete(
         context: Context,
         id: String,
@@ -308,6 +374,10 @@ object DownloadStore {
             runCatching { File(path).delete() }
             runCatching { File("$path.part").delete() }
         }
+        current.artworkPath?.takeIf { it.isNotBlank() }?.let { path ->
+            runCatching { File(path).delete() }
+            runCatching { File("$path.tmp").delete() }
+        }
         _entries.value = _entries.value.filterNot { it.id == id }
         persist(context)
         return current
@@ -321,6 +391,10 @@ object DownloadStore {
             entry.localPath?.takeIf { it.isNotBlank() }?.let { path ->
                 runCatching { File(path).delete() }
                 runCatching { File("$path.part").delete() }
+            }
+            entry.artworkPath?.takeIf { it.isNotBlank() }?.let { path ->
+                runCatching { File(path).delete() }
+                runCatching { File("$path.tmp").delete() }
             }
         }
         _entries.value = _entries.value.filterNot { it.status == DownloadStatus.COMPLETED }
@@ -339,26 +413,44 @@ object DownloadStore {
         }
     }
 
+    private fun seriesDir(context: Context, item: MediaItem): File {
+        val title = item.title.ifBlank { item.slug ?: "XcreenFlix" }
+        return File(downloadsDir(context), safeFolderName(title))
+    }
+
+    private fun seasonDir(context: Context, item: MediaItem, season: Int?): File {
+        val series = seriesDir(context, item)
+        return if (season != null) File(series, "${season}T") else series
+    }
+
     private fun fileNameFor(
         item: MediaItem,
         season: Int?,
         episode: Int?,
         id: String,
-        source: PlaySource
+        extension: String
     ): String {
-        val base = safePart(item.slug ?: item.title)
-        val suffix = if (season != null && episode != null) "_s${season}e${episode}" else ""
-        val hash = Integer.toHexString(id.hashCode()).take(6)
-        return "${base}${suffix}_$hash.${extensionFor(source)}"
+        val base = safeFolderName(item.title.ifBlank { item.slug ?: "XcreenFlix" })
+        val suffix = when {
+            season != null && episode != null -> " - ${season}T Episódio $episode"
+            episode != null -> " - Episódio $episode"
+            season != null -> " - ${season}T"
+            else -> ""
+        }
+        return "$base$suffix.$extension"
     }
 
-    private fun safePart(value: String): String {
+    private fun artworkNameFor(file: File): String = "${file.nameWithoutExtension}.jpg"
+
+    private fun safeFolderName(value: String): String {
         val normalized = Normalizer.normalize(value, Normalizer.Form.NFD)
             .replace(Regex("\\p{M}+"), "")
-        val cleaned = normalized.lowercase(Locale.ROOT)
-            .replace(Regex("[^a-z0-9]+"), "_")
-            .trim('_')
-        return cleaned.take(42).ifEmpty { "xcreenflix" }
+        val cleaned = normalized
+            .replace(Regex("[\\\\/:*?\"<>|]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .trim('.')
+        return cleaned.take(64).ifEmpty { "XcreenFlix" }
     }
 
     private fun extensionFor(source: PlaySource): String {

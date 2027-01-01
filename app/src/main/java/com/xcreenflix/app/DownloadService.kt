@@ -14,6 +14,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.xcreenflix.app.data.DownloadArtwork
 import com.xcreenflix.app.data.DownloadEntry
 import com.xcreenflix.app.data.DownloadStatus
 import com.xcreenflix.app.data.DownloadStore
@@ -270,6 +271,12 @@ class DownloadService : Service() {
         var current = DownloadStore.find(this, entry.id) ?: return
         val finalFile = current.localPath?.takeIf { it.isNotBlank() }?.let(::File) ?: return
         finalFile.parentFile?.let { if (!it.exists()) it.mkdirs() }
+        try {
+            DownloadArtwork.ensure(this, current)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
         val part = File(finalFile.absolutePath + ".part")
         var url = current.sourceUrl
         var refreshed = false
@@ -400,6 +407,12 @@ class DownloadService : Service() {
                         finalTotal
                     )
                     if (done != null) {
+                        try {
+                            DownloadArtwork.ensure(this, done)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                        }
                         showResultNotification(done, completed = true)
                     }
                     return

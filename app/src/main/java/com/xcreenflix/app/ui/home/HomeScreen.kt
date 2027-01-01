@@ -139,6 +139,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.xcreenflix.app.DownloadService
+import com.xcreenflix.app.data.DownloadArtwork
 import com.xcreenflix.app.data.DownloadEntry
 import com.xcreenflix.app.data.DownloadStatus
 import com.xcreenflix.app.data.DownloadStore
@@ -158,6 +159,7 @@ import com.xcreenflix.app.ui.theme.XfSurface
 import com.xcreenflix.app.ui.theme.XfText
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -299,6 +301,22 @@ fun HomeRoute(
 
     LaunchedEffect(Unit) {
         runCatching { HomeRepository().loadGenres() }
+    }
+
+    LaunchedEffect(downloads) {
+        downloads.forEach { entry ->
+            if (entry.status == DownloadStatus.COMPLETED &&
+                entry.localArtworkFile == null &&
+                !entry.artworkUrl.isNullOrBlank()
+            ) {
+                try {
+                    DownloadArtwork.ensure(context, entry)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
+            }
+        }
     }
 
     val showRecommendations = recommendationsSpec != null &&
