@@ -2815,7 +2815,11 @@ private fun InternalPlayerScreen(
 private fun PlayerArtworkBackdrop(
     artwork: Any?
 ) {
-    if (!artwork.isNullOrBlank()) {
+    val hasArtwork = when (artwork) {
+        is String -> artwork.isNotBlank()
+        else -> artwork != null
+    }
+    if (hasArtwork && artwork != null) {
         AsyncImage(
             model = artwork,
             contentDescription = null,
