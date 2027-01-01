@@ -124,9 +124,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.xcreenflix.app.R
 import com.xcreenflix.app.data.DownloadEntry
+import com.xcreenflix.app.data.DownloadStatus
 import com.xcreenflix.app.data.DownloadStore
 import com.xcreenflix.app.data.HomeRepository
 import com.xcreenflix.app.data.MediaItem
@@ -138,6 +140,7 @@ import com.xcreenflix.app.data.WatchProgressStore
 import com.xcreenflix.app.ui.components.openTelegramSupport
 import com.xcreenflix.app.ui.theme.XfGold
 import com.xcreenflix.app.ui.theme.XfOnGold
+import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
@@ -1444,6 +1447,46 @@ private data class PlaybackTarget(
     val nonce: Int
 )
 
+private fun isSameSeries(first: MediaItem, second: MediaItem): Boolean {
+    val firstSlug = first.slug?.takeIf { it.isNotBlank() }
+    val secondSlug = second.slug?.takeIf { it.isNotBlank() }
+    if (firstSlug != null && secondSlug != null) {
+        return firstSlug.equals(secondSlug, ignoreCase = true)
+    }
+    return first.id == second.id
+}
+
+private fun DownloadEntry.toEpisodeMedia(): MediaItem {
+    val season = seasonNumber
+    val episode = episodeNumber
+    val label = when {
+        season != null && episode != null -> "EP ${season}x${episode}"
+        episode != null -> "EP $episode"
+        else -> item.episodeLabel
+    }
+    return item.copy(
+        seasonNumber = season ?: item.seasonNumber,
+        episodeNumber = episode ?: item.episodeNumber,
+        episodeLabel = label ?: item.episodeLabel,
+        title = item.title.ifBlank { title }
+    )
+}
+
+private fun DownloadEntry.toOfflineSource(): PlaySource? {
+    val file = localFile?.takeIf { it.exists() } ?: return null
+    return PlaySource(
+        url = Uri.fromFile(file).toString(),
+        server = "Download",
+        quality = qualityLabel,
+        audioLabel = audioLabel,
+        format = formatLabel
+    )
+}
+
+private fun offlineEpisodeKey(season: Int?, episode: Int?): String {
+    return "${season ?: -1}:${episode ?: -1}"
+}
+
 private class PlayerVideoRef {
     var textureView: TextureView? = null
     var player: MediaPlayer? = null
@@ -1478,6 +1521,7 @@ private fun InternalPlayerScreen(
     var currentSeason by remember(request) { mutableStateOf(request.season) }
     var currentEpisode by remember(request) { mutableStateOf(request.episode) }
     var currentEpisodeMedia by remember(request) { mutableStateOf(request.episodeItem) }
+    var currentDownloadId by remember(request) { mutableStateOf(request.offlineDownloadId) }
     var currentSource by remember(request) { mutableStateOf(initialSource) }
     var sourceAttempt by remember(request) { mutableIntStateOf(0) }
     var target by remember(request) {
@@ -1573,7 +1617,46 @@ private fun InternalPlayerScreen(
         }
     }
 
-    val episodeArtwork = currentEpisodeMedia?.episodeStillUrl
+    val downloadFlow = remember(context) { DownloadStore.entries(context) }
+    val downloads by downloadFlow.collectAsStateWithLifecycle()
+    val offlinePlayback = request.offlineDownloadId != null
+    val offlineEntries = remember(downloads, request.item, offlinePlayback) {
+        if (!offlinePlayback) {
+            emptyList()
+        } else {
+            downloads.filter { entry ->
+                entry.status == DownloadStatus.COMPLETED &&
+                    entry.localFile?.exists() == true &&
+                    isSameSeries(entry.item, request.item)
+            }.sortedWith(
+                compareBy<DownloadEntry> { it.seasonNumber ?: 1 }
+                    .thenBy { it.episodeNumber ?: Int.MAX_VALUE }
+            )
+        }
+    }
+    val offlineSeasonOptions = remember(offlineEntries) {
+        offlineEntries.mapNotNull { it.seasonNumber }
+            .distinct()
+            .sorted()
+            .map { number -> SeasonInfo(number = number, name = "Temporada $number") }
+    }
+    val pickerSeasonOptions = if (offlinePlayback) offlineSeasonOptions else seasonOptions
+    val offlineArtwork = offlineEntries.mapNotNull { entry ->
+        val artwork = entry.localArtworkFile ?: return@mapNotNull null
+        offlineEpisodeKey(entry.seasonNumber, entry.episodeNumber) to artwork
+    }.toMap()
+
+    fun offlineEntryFor(season: Int?, episode: Int?): DownloadEntry? {
+        if (!offlinePlayback) return null
+        val targetSeason = season ?: 1
+        return offlineEntries.firstOrNull { entry ->
+            (entry.seasonNumber ?: 1) == targetSeason && entry.episodeNumber == episode
+        }
+    }
+
+    val currentOfflineArtwork = offlineEntryFor(currentSeason, currentEpisode)?.localArtworkFile
+    val episodeArtwork: Any? = currentOfflineArtwork
+        ?: currentEpisodeMedia?.episodeStillUrl
         ?: request.episodeItem?.episodeStillUrl
         ?: request.artworkUrl
         ?: request.item.episodeStillUrl
@@ -1584,7 +1667,7 @@ private fun InternalPlayerScreen(
     val saveProgressNow: () -> Unit = {
         val duration = durationMs
         if (duration > 0 && !preparing && !ended) {
-            val downloadId = request.offlineDownloadId
+            val downloadId = currentDownloadId
             if (downloadId != null) {
                 DownloadStore.updatePlaybackProgress(
                     context = context,
@@ -1694,11 +1777,13 @@ private fun InternalPlayerScreen(
     }
 
     val openEpisodePicker: () -> Unit = {
-        val initial = currentSeason?.takeIf { season -> seasonOptions.any { it.number == season } }
-            ?: pickerSeason?.takeIf { season -> seasonOptions.any { it.number == season } }
-            ?: seasonOptions.firstOrNull()?.number
+        val initial = currentSeason?.takeIf { season -> pickerSeasonOptions.any { it.number == season } }
+            ?: pickerSeason?.takeIf { season -> pickerSeasonOptions.any { it.number == season } }
+            ?: pickerSeasonOptions.firstOrNull()?.number
+            ?: currentSeason
             ?: 1
         pickerSeason = initial
+        pickerLoading = false
         pickerRetry = 0
         pickerError = false
         showEpisodePicker = true
@@ -1760,9 +1845,15 @@ private fun InternalPlayerScreen(
         showEpisodePicker = false
         advanceToken = 0
         advancedByCompletion = false
+        if (offlinePlayback) {
+            val entry = offlineEntryFor(season, episode)
+            currentDownloadId = entry?.id
+            currentEpisodeMedia = media ?: entry?.toEpisodeMedia()
+        } else {
+            currentEpisodeMedia = media
+        }
         currentSeason = season
         currentEpisode = episode
-        currentEpisodeMedia = media
         ended = false
         target = PlaybackTarget(season, episode, target.nonce + 1)
     }
@@ -1937,25 +2028,43 @@ private fun InternalPlayerScreen(
         subtitleError = null
         runCatching { videoRef.player?.pause() }
         try {
-            val loaded = repository.loadSources(request.item, targetSeason, targetEpisode)
-            val chosen = choosePlaybackSource(loaded, currentSource)
-            if (chosen == null) {
-                episodeError = if (isSeries) {
-                    "Não encontrámos um servidor disponível para este episódio."
+            if (offlinePlayback) {
+                val entry = offlineEntryFor(targetSeason, targetEpisode)
+                val source = entry?.toOfflineSource()
+                if (entry == null || source == null) {
+                    episodeError = "Este episódio não está disponível offline."
+                    preparing = false
+                    suppressAutoNext = false
                 } else {
-                    "Não encontrámos um servidor disponível para este vídeo."
+                    currentDownloadId = entry.id
+                    currentEpisodeMedia = entry.toEpisodeMedia()
+                    currentSource = source
+                    sourceAttempt += 1
                 }
-                preparing = false
-                suppressAutoNext = false
             } else {
-                currentSource = chosen
-                sourceAttempt += 1
+                val loaded = repository.loadSources(request.item, targetSeason, targetEpisode)
+                val chosen = choosePlaybackSource(loaded, currentSource)
+                if (chosen == null) {
+                    episodeError = if (isSeries) {
+                        "Não encontrámos um servidor disponível para este episódio."
+                    } else {
+                        "Não encontrámos um servidor disponível para este vídeo."
+                    }
+                    preparing = false
+                    suppressAutoNext = false
+                } else {
+                    currentSource = chosen
+                    sourceAttempt += 1
+                }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            episodeError =
+            episodeError = if (offlinePlayback) {
+                "Não foi possível reproduzir este episódio offline."
+            } else {
                 "Não foi possível carregar o link deste vídeo. Verifica a ligação e tenta novamente."
+            }
             preparing = false
             suppressAutoNext = false
         } finally {
@@ -1970,6 +2079,40 @@ private fun InternalPlayerScreen(
         val episode = currentEpisode
         if (season == null || episode == null) {
             if (auto) ended = true
+            return@LaunchedEffect
+        }
+        if (offlinePlayback) {
+            val currentIndex = offlineEntries.indexOfFirst { entry ->
+                entry.episodeNumber == episode && (entry.seasonNumber ?: 1) == season
+            }
+            val next = if (currentIndex >= 0) {
+                offlineEntries.getOrNull(currentIndex + 1)
+            } else {
+                offlineEntries.firstOrNull { entry ->
+                    val entrySeason = entry.seasonNumber ?: 1
+                    entrySeason > season ||
+                        (entrySeason == season && (entry.episodeNumber ?: -1) > episode)
+                }
+            }
+            val nextEpisode = next?.episodeNumber
+            if (next != null && nextEpisode != null) {
+                val nextSeason = next.seasonNumber ?: season
+                if (auto) showEpisodePicker = false
+                currentDownloadId = next.id
+                currentSeason = nextSeason
+                currentEpisode = nextEpisode
+                currentEpisodeMedia = next.toEpisodeMedia()
+                ended = false
+                target = PlaybackTarget(nextSeason, nextEpisode, target.nonce + 1)
+            } else if (auto) {
+                ended = true
+            } else {
+                Toast.makeText(
+                    context,
+                    "Não há próximo episódio disponível offline.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
             return@LaunchedEffect
         }
         try {
@@ -2056,6 +2199,11 @@ private fun InternalPlayerScreen(
 
     LaunchedEffect(showEpisodePicker, pickerSeason, pickerRetry) {
         if (!showEpisodePicker) return@LaunchedEffect
+        if (offlinePlayback) {
+            pickerLoading = false
+            pickerError = false
+            return@LaunchedEffect
+        }
         val season = pickerSeason ?: return@LaunchedEffect
         if (pickerRetry == 0 && episodeCache.containsKey(season)) return@LaunchedEffect
         pickerLoading = true
@@ -2155,7 +2303,14 @@ private fun InternalPlayerScreen(
         },
         playerSourceMeta(currentSource)
     ).joinToString("  •  ")
-    val pickerEpisodes = pickerSeason?.let { episodeCache[it] } ?: emptyList()
+    val pickerEpisodes = if (offlinePlayback) {
+        val season = pickerSeason ?: currentSeason
+        offlineEntries
+            .filter { (it.seasonNumber ?: 1) == (season ?: 1) }
+            .map { it.toEpisodeMedia() }
+    } else {
+        pickerSeason?.let { episodeCache[it] } ?: emptyList()
+    }
 
     Box(
         modifier = Modifier
@@ -2229,7 +2384,7 @@ private fun InternalPlayerScreen(
                                     isPlaying = false
                                     buffering = false
                                     ended = true
-                                    val completedDownloadId = request.offlineDownloadId
+                                    val completedDownloadId = currentDownloadId
                                     if (completedDownloadId != null) {
                                         DownloadStore.updatePlaybackProgress(
                                             context = context,
@@ -2535,9 +2690,10 @@ private fun InternalPlayerScreen(
 
         if (showEpisodePicker) {
             EpisodePickerOverlay(
-                seasons = seasonOptions,
+                seasons = pickerSeasonOptions,
                 selectedSeason = pickerSeason,
                 episodes = pickerEpisodes,
+                localArtwork = offlineArtwork,
                 loading = pickerLoading,
                 error = pickerError,
                 currentSeason = currentSeason,
@@ -2657,7 +2813,7 @@ private fun InternalPlayerScreen(
 
 @Composable
 private fun PlayerArtworkBackdrop(
-    artwork: String?
+    artwork: Any?
 ) {
     if (!artwork.isNullOrBlank()) {
         AsyncImage(
@@ -3612,6 +3768,7 @@ private fun EpisodePickerOverlay(
     seasons: List<SeasonInfo>,
     selectedSeason: Int?,
     episodes: List<MediaItem>,
+    localArtwork: Map<String, File>,
     loading: Boolean,
     error: Boolean,
     currentSeason: Int?,
@@ -3775,6 +3932,9 @@ private fun EpisodePickerOverlay(
                             item = item,
                             index = index,
                             selected = selected,
+                            artwork = localArtwork[
+                                offlineEpisodeKey(seasonNumber, episodeNumber)
+                            ],
                             onClick = {
                                 onSelectEpisode(seasonNumber, episodeNumber, item)
                             }
@@ -3835,6 +3995,7 @@ private fun PlayerEpisodeRow(
     item: MediaItem,
     index: Int,
     selected: Boolean,
+    artwork: File?,
     onClick: () -> Unit
 ) {
     val (motion, animatedClick) = rememberCardMotion(index, onClick)
@@ -3877,9 +4038,10 @@ private fun PlayerEpisodeRow(
             contentAlignment = Alignment.Center
         ) {
             val still = item.episodeStillUrl ?: item.posterUrl
-            if (!still.isNullOrBlank()) {
+            val imageModel: Any? = artwork ?: still
+            if (imageModel != null) {
                 AsyncImage(
-                    model = still,
+                    model = imageModel,
                     contentDescription = primary,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
