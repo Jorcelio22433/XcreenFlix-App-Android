@@ -144,6 +144,9 @@ import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -179,6 +182,12 @@ data class DownloadRequest(
     val episode: Int? = null,
     val displayTitle: String = item.title,
     val prefetchedSources: List<PlaySource> = emptyList()
+)
+
+data class MultiEpisodeDownloadRequest(
+    val item: MediaItem,
+    val season: Int? = null,
+    val episodes: List<MediaItem> = emptyList()
 )
 
 @Composable
@@ -464,6 +473,206 @@ fun DownloadHost(
             onInstall = { openPlayStore(context, app) },
             onTelegram = { openTelegramSupport(context) }
         )
+    }
+}
+
+private fun episodeDownloadKey(item: MediaItem): String {
+    return "${item.seasonNumber ?: -1}:${item.episodeNumber ?: -1}:${item.id}"
+}
+
+private fun pickEpisodeDownloadSource(
+    sources: List<PlaySource>,
+    chosen: PlaySource
+): PlaySource? {
+    val direct = sources.filter { source ->
+        val format = source.format?.lowercase()
+        val url = source.externalUrl?.takeIf { it.isNotBlank() } ?: source.url
+        format != "iframe" && url.startsWith("http", ignoreCase = true)
+    }
+    val pool = direct.ifEmpty { sources }
+    return pool.firstOrNull {
+        it.server == chosen.server && it.serverIndex == chosen.serverIndex
+    } ?: pool.firstOrNull { it.server == chosen.server }
+        ?: pool.getOrNull(chosen.serverIndex)
+        ?: pool.firstOrNull()
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MultiEpisodeDownloadHost(
+    request: MultiEpisodeDownloadRequest?,
+    onClose: () -> Unit,
+    onInternalDownload: (DownloadEntry) -> Unit = {}
+) {
+    val active = request ?: return
+    val context = LocalContext.current
+    val repository = remember { HomeRepository() }
+    var loading by remember(active) { mutableStateOf(true) }
+    var error by remember(active) { mutableStateOf(false) }
+    var retryToken by remember(active) { mutableIntStateOf(0) }
+    var sourcesByEpisode by remember(active) {
+        mutableStateOf<Map<String, List<PlaySource>>>(emptyMap())
+    }
+
+    LaunchedEffect(active, retryToken) {
+        loading = true
+        error = false
+        sourcesByEpisode = emptyMap()
+        try {
+            val loaded = coroutineScope {
+                active.episodes.map { episode ->
+                    async {
+                        val sources = try {
+                            repository.loadSources(
+                                item = active.item,
+                                season = episode.seasonNumber ?: active.season,
+                                episode = episode.episodeNumber
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                        episodeDownloadKey(episode) to sources
+                    }
+                }.awaitAll()
+            }.toMap()
+            sourcesByEpisode = loaded
+            error = loaded.values.all { it.isEmpty() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            error = true
+        } finally {
+            loading = false
+        }
+    }
+
+    if (!loading && !error) {
+        val baseSources = active.episodes.asSequence()
+            .mapNotNull { episode ->
+                sourcesByEpisode[episodeDownloadKey(episode)]?.takeIf { it.isNotEmpty() }
+            }
+            .firstOrNull()
+            .orEmpty()
+        val internalSources = remember(baseSources) {
+            val direct = baseSources.filter { source ->
+                val format = source.format?.lowercase()
+                val url = source.externalUrl?.takeIf { it.isNotBlank() } ?: source.url
+                format != "iframe" && url.startsWith("http", ignoreCase = true)
+            }
+            direct.ifEmpty { baseSources }
+        }
+        if (internalSources.isNotEmpty()) {
+            val count = active.episodes.size
+            ServerChoiceSheet(
+                title = active.item.title,
+                sources = internalSources,
+                note = if (count == 1) {
+                    "Escolhe o servidor para baixar 1 episódio dentro do app."
+                } else {
+                    "Escolhe o servidor para baixar $count episódios dentro do app."
+                },
+                onDismiss = onClose,
+                onBack = onClose,
+                onSelect = { source ->
+                    val entries = active.episodes.mapNotNull { episode ->
+                        val season = episode.seasonNumber ?: active.season
+                        val episodeNumber = episode.episodeNumber ?: return@mapNotNull null
+                        val pool = sourcesByEpisode[episodeDownloadKey(episode)].orEmpty()
+                        val picked = pickEpisodeDownloadSource(pool, source)
+                            ?: return@mapNotNull null
+                        DownloadStore.enqueue(
+                            context = context.applicationContext,
+                            item = active.item,
+                            season = season,
+                            episode = episodeNumber,
+                            displayTitle = episodeDisplayTitle(episode),
+                            artworkUrl = episode.episodeStillUrl
+                                ?: episode.posterUrl
+                                ?: active.item.posterUrl,
+                            source = picked
+                        )
+                    }
+                    if (entries.isNotEmpty()) {
+                        if (entries.size < active.episodes.size) {
+                            Toast.makeText(
+                                context,
+                                "${entries.size} de ${active.episodes.size} episódios disponíveis neste servidor.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                        val first = entries.firstOrNull {
+                            it.status != DownloadStatus.COMPLETED
+                        } ?: entries.first()
+                        onInternalDownload(first)
+                    } else {
+                        Toast.makeText(
+                            context,
+                            "Nenhum servidor disponível para os episódios escolhidos.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    onClose()
+                }
+            )
+            return
+        }
+    }
+
+    MultiDownloadStatusSheet(
+        loading = loading,
+        onRetry = { retryToken += 1 },
+        onDismiss = onClose
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MultiDownloadStatusSheet(
+    loading: Boolean,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Color(0xFF1B1B1F),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = null,
+        scrimColor = Color.Black.copy(alpha = 0.55f)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            if (loading) {
+                MorphingLoader(diameter = 48.dp)
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = "A carregar servidores...",
+                    color = Color.White.copy(alpha = 0.82f),
+                    fontSize = 14.sp
+                )
+            } else {
+                Text(
+                    text = "Não foi possível carregar os servidores.",
+                    color = Color.White.copy(alpha = 0.82f),
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(16.dp))
+                PlayerPillButton(
+                    text = "Tentar novamente",
+                    icon = Icons.Rounded.Refresh,
+                    onClick = onRetry,
+                    height = 42.dp
+                )
+            }
+        }
     }
 }
 

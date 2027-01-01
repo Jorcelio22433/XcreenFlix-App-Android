@@ -62,6 +62,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -81,17 +82,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -165,6 +170,9 @@ fun DetailRoute(
     var seasonRetryToken by remember(item.id) { mutableIntStateOf(0) }
     var playbackRequest by remember(item.id) { mutableStateOf<PlaybackRequest?>(null) }
     var downloadRequest by remember(item.id) { mutableStateOf<DownloadRequest?>(null) }
+    var multiDownloadRequest by remember(item.id) {
+        mutableStateOf<MultiEpisodeDownloadRequest?>(null)
+    }
 
     LaunchedEffect(item.id, item.slug, retryToken) {
         loading = true
@@ -281,7 +289,7 @@ fun DetailRoute(
                     seasonError = seasonError,
                     progressEntries = itemProgressEntries,
                     playbackActive = playbackRequest != null,
-                    downloadActive = downloadRequest != null,
+                    downloadActive = downloadRequest != null || multiDownloadRequest != null,
                     onSelectSeason = { number ->
                         val changed = selectedSeason != number
                         selectedSeason = number
@@ -329,6 +337,16 @@ fun DetailRoute(
                             displayTitle = request.displayTitle
                         )
                     },
+                    onDownloadEpisodes = { episodes ->
+                        if (episodes.isNotEmpty()) {
+                            multiDownloadRequest = MultiEpisodeDownloadRequest(
+                                item = loaded.item,
+                                season = selectedSeason
+                                    ?: episodes.firstOrNull()?.seasonNumber,
+                                episodes = episodes
+                            )
+                        }
+                    },
                     onContinueClick = {
                         progressEntry?.let { playbackRequest = it.toPlaybackRequest() }
                     },
@@ -354,6 +372,11 @@ fun DetailRoute(
                 DownloadHost(
                     request = downloadRequest,
                     onClose = { downloadRequest = null },
+                    onInternalDownload = onInternalDownload
+                )
+                MultiEpisodeDownloadHost(
+                    request = multiDownloadRequest,
+                    onClose = { multiDownloadRequest = null },
                     onInternalDownload = onInternalDownload
                 )
             }
@@ -553,6 +576,7 @@ private fun DetailScreen(
     onPlayClick: (MediaItem?) -> Unit,
     onCastClick: (MediaItem?) -> Unit,
     onDownloadClick: (MediaItem?) -> Unit,
+    onDownloadEpisodes: (List<MediaItem>) -> Unit = {},
     onContinueClick: () -> Unit = {},
     onRefresh: suspend () -> Unit = {},
     onItemClick: (MediaItem) -> Unit = {},
@@ -878,7 +902,8 @@ private fun DetailScreen(
             onRetry = onRetrySeason,
             onPlay = { episode -> onPlayClick(episode) },
             onCast = { episode -> onCastClick(episode) },
-            onDownload = { episode -> onDownloadClick(episode) }
+            onDownload = { episode -> onDownloadClick(episode) },
+            onDownloadEpisodes = onDownloadEpisodes
         )
     }
 }
@@ -1606,6 +1631,11 @@ private fun CastPlaceholder() {
     )
 }
 
+private fun episodeDownloadSelectionKey(item: MediaItem): String {
+    return "${item.seasonNumber ?: -1}:${item.episodeNumber ?: -1}:${item.id}"
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EpisodesFullScreen(
     series: MediaItem,
@@ -1621,14 +1651,33 @@ private fun EpisodesFullScreen(
     onRetry: () -> Unit,
     onPlay: (MediaItem) -> Unit,
     onCast: (MediaItem) -> Unit,
-    onDownload: (MediaItem) -> Unit
+    onDownload: (MediaItem) -> Unit,
+    onDownloadEpisodes: (List<MediaItem>) -> Unit
 ) {
-    Column(
+    var descending by rememberSaveable(series.id, seasonTitle) { mutableStateOf(false) }
+    var showDownloadSheet by rememberSaveable(series.id, seasonTitle) {
+        mutableStateOf(false)
+    }
+    var selectedDownloadKeys by remember(series.id, seasonTitle) {
+        mutableStateOf<Set<String>>(emptySet())
+    }
+    val orderedEpisodes = remember(episodes, descending) {
+        val comparator = compareBy<MediaItem> { it.episodeNumber ?: Int.MAX_VALUE }
+            .thenBy { it.episodeCode.orEmpty() }
+            .thenBy { it.episodeLabel.orEmpty() }
+        if (episodes.size <= 1) {
+            episodes
+        } else {
+            episodes.sortedWith(if (descending) comparator.reversed() else comparator)
+        }
+    }
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
             .navigationBarsPadding()
     ) {
+        Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1661,6 +1710,68 @@ private fun EpisodesFullScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+            if (episodes.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .height(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .border(
+                            1.dp,
+                            Color.White.copy(alpha = 0.22f),
+                            RoundedCornerShape(8.dp)
+                        )
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = episodes.size.toString(),
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
+            IconButton(
+                onClick = {
+                    selectedDownloadKeys = emptySet()
+                    showDownloadSheet = true
+                },
+                enabled = episodes.isNotEmpty(),
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Download,
+                    contentDescription = "Baixar episódios",
+                    tint = if (episodes.isNotEmpty()) {
+                        Color.White
+                    } else {
+                        Color.White.copy(alpha = 0.3f)
+                    },
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            IconButton(
+                onClick = { descending = !descending },
+                enabled = episodes.size > 1,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SwapVert,
+                    contentDescription = if (descending) {
+                        "Ordem crescente"
+                    } else {
+                        "Ordem decrescente"
+                    },
+                    tint = if (episodes.size > 1) {
+                        Color.White
+                    } else {
+                        Color.White.copy(alpha = 0.3f)
+                    },
+                    modifier = Modifier.size(24.dp)
+                )
             }
         }
 
@@ -1735,7 +1846,7 @@ private fun EpisodesFullScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     itemsIndexed(
-                        items = episodes,
+                        items = orderedEpisodes,
                         key = { index, episode -> "ep-${episode.id}-$index" }
                     ) { index, episode ->
                         val episodeProgress = progressEntries
@@ -1757,6 +1868,324 @@ private fun EpisodesFullScreen(
                             onCast = { onCast(episode) },
                             onDownload = { onDownload(episode) }
                         )
+                    }
+                }
+            }
+        }
+        }
+
+        if (showDownloadSheet) {
+            val selectedCount = episodes.count {
+                episodeDownloadSelectionKey(it) in selectedDownloadKeys
+            }
+            val allSelected = episodes.isNotEmpty() && selectedCount == episodes.size
+            val selectedEpisodes = episodes.filter {
+                episodeDownloadSelectionKey(it) in selectedDownloadKeys
+            }
+            ModalBottomSheet(
+                onDismissRequest = { showDownloadSheet = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = Color(0xFF141417),
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                dragHandle = null,
+                scrimColor = Color.Black.copy(alpha = 0.55f)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(bottom = 18.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 10.dp, top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = seriesTitle,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = seasonTitle?.takeIf { it.isNotBlank() }
+                                    ?: "Escolhe os episódios",
+                                color = Color.White.copy(alpha = 0.62f),
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(
+                            onClick = { showDownloadSheet = false },
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Fechar",
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 420.dp),
+                        contentPadding = PaddingValues(
+                            top = 4.dp,
+                            bottom = 8.dp
+                        )
+                    ) {
+                        items(
+                            items = orderedEpisodes,
+                            key = { episode ->
+                                "select-${episodeDownloadSelectionKey(episode)}"
+                            }
+                        ) { episode ->
+                            val key = episodeDownloadSelectionKey(episode)
+                            val selected = key in selectedDownloadKeys
+                            val label = episode.episodeLabel
+                                ?: episode.episodeNumber?.let { "EP $it" }
+                                ?: "Episódio"
+                            val subtitle = episode.title.takeIf {
+                                it.isNotBlank() && it != label
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        if (selected) {
+                                            Color.White.copy(alpha = 0.07f)
+                                        } else {
+                                            Color.Transparent
+                                        }
+                                    )
+                                    .clickable {
+                                        selectedDownloadKeys = if (selected) {
+                                            selectedDownloadKeys - key
+                                        } else {
+                                            selectedDownloadKeys + key
+                                        }
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(96.dp)
+                                        .height(58.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0xFF25252A))
+                                ) {
+                                    val still = episode.episodeStillUrl
+                                        ?: episode.posterUrl
+                                    if (!still.isNullOrBlank()) {
+                                        SubcomposeAsyncImage(
+                                            model = ImageRequest.Builder(
+                                                LocalContext.current
+                                            )
+                                                .data(still)
+                                                .crossfade(true)
+                                                .build(),
+                                            contentDescription = label,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                            loading = {
+                                                BlackShimmer(
+                                                    modifier = Modifier.fillMaxSize(),
+                                                    shape = RoundedCornerShape(10.dp)
+                                                )
+                                            },
+                                            error = {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .background(Color(0xFF25252A)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.PlayArrow,
+                                                        contentDescription = null,
+                                                        tint = Color.White.copy(
+                                                            alpha = 0.32f
+                                                        ),
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = label,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 14.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (subtitle != null) {
+                                        Text(
+                                            text = subtitle,
+                                            color = Color.White.copy(alpha = 0.62f),
+                                            fontSize = 12.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (selected) {
+                                                Color.White
+                                            } else {
+                                                Color.Transparent
+                                            }
+                                        )
+                                        .border(
+                                            1.5.dp,
+                                            if (selected) {
+                                                Color.White
+                                            } else {
+                                                Color.White.copy(alpha = 0.45f)
+                                            },
+                                            CircleShape
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = "Selecionado",
+                                            tint = Color.Black,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(Color.White.copy(alpha = 0.08f))
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable(enabled = episodes.isNotEmpty()) {
+                                    selectedDownloadKeys = if (allSelected) {
+                                        emptySet()
+                                    } else {
+                                        episodes.map {
+                                            episodeDownloadSelectionKey(it)
+                                        }.toSet()
+                                    }
+                                }
+                                .padding(horizontal = 6.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (allSelected) {
+                                            Color.White
+                                        } else {
+                                            Color.Transparent
+                                        }
+                                    )
+                                    .border(
+                                        1.5.dp,
+                                        if (allSelected) {
+                                            Color.White
+                                        } else {
+                                            Color.White.copy(alpha = 0.45f)
+                                        },
+                                        CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (allSelected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "Todos selecionados",
+                                        tint = Color.Black,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = if (allSelected) {
+                                    "Desmarcar todos"
+                                } else {
+                                    "Selecionar todos"
+                                },
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        val canDownload = selectedCount > 0
+                        Box(
+                            modifier = Modifier
+                                .height(44.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    if (canDownload) {
+                                        Color.White
+                                    } else {
+                                        Color.White.copy(alpha = 0.12f)
+                                    }
+                                )
+                                .clickable(enabled = canDownload) {
+                                    if (selectedEpisodes.isNotEmpty()) {
+                                        showDownloadSheet = false
+                                        onDownloadEpisodes(selectedEpisodes)
+                                    }
+                                }
+                                .padding(horizontal = 20.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (selectedCount > 0) {
+                                    "Baixar ($selectedCount)"
+                                } else {
+                                    "Baixar"
+                                },
+                                color = if (canDownload) {
+                                    Color.Black
+                                } else {
+                                    Color.White.copy(alpha = 0.45f)
+                                },
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
