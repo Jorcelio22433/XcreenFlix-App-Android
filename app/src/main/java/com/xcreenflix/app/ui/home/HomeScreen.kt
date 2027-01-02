@@ -216,6 +216,7 @@ fun HomeRoute(
     var recommendationsSpec by remember { mutableStateOf<RecommendationsSpec?>(null) }
     var recommendationsOverDetail by remember { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     var showDownloads by rememberSaveable { mutableStateOf(offlineDownloadsOnly) }
     var downloadToastMessage by remember { mutableStateOf<String?>(null) }
     var downloadToastKey by remember { mutableIntStateOf(0) }
@@ -325,6 +326,27 @@ fun HomeRoute(
         (detailStack.isEmpty() || recommendationsOverDetail)
 
     when {
+        showSettings -> {
+            SettingsScreen(
+                onBack = { showSettings = false },
+                onHistoryClick = {
+                    showSettings = false
+                    historyItems = HistoryStore.load(context)
+                    showHistory = true
+                },
+                onDownloadsClick = {
+                    showSettings = false
+                    showDownloads = true
+                    showGenres = false
+                    showHistory = false
+                    showPedidos = false
+                    showContinueAll = false
+                    searchOpen = false
+                    searchQuery = ""
+                }
+            )
+        }
+
         showHistory -> {
             HistoryScreen(
                 items = historyItems,
@@ -431,6 +453,7 @@ fun HomeRoute(
                             searchQuery = ""
                         }
                     },
+                    onSettingsClick = { showSettings = true },
                     onPlay = playDownloaded,
                     onPause = { DownloadService.pause(context.applicationContext, it.id) },
                     onResume = { DownloadService.resume(context.applicationContext, it.id) },
@@ -546,7 +569,8 @@ fun HomeRoute(
                         showPedidos = false
                         searchOpen = false
                         searchQuery = ""
-                    }
+                    },
+                    onSettingsClick = { showSettings = true }
                 )
                 if (showPedidos) {
                     Box(
@@ -616,6 +640,7 @@ fun HomeRoute(
                         searchOpen = false
                         searchQuery = ""
                     },
+                    onSettingsClick = { showSettings = true },
                     onPedidosClick = { showPedidos = true },
                     onSearchQueryChange = { searchQuery = it },
                     onSearchClose = {
@@ -727,6 +752,7 @@ fun HomeScreen(
     onHistoryClick: () -> Unit = {},
     onGenresClick: () -> Unit = {},
     onDownloadsClick: () -> Unit = {},
+    onSettingsClick: () -> Unit = {},
     onPedidosClick: () -> Unit = {},
     onSearchQueryChange: (String) -> Unit = {},
     onSearchClose: () -> Unit = {},
@@ -736,13 +762,6 @@ fun HomeScreen(
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-
-    fun showSoon(message: String) {
-        scope.launch {
-            snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar(message)
-        }
-    }
 
     val openItem: (MediaItem) -> Unit = onItemClick
 
@@ -956,7 +975,7 @@ fun HomeScreen(
         } else {
             HomeTopBar(
                 modifier = Modifier.align(Alignment.TopCenter),
-                onSettingsClick = { showSoon("Definições na próxima etapa.") },
+                onSettingsClick = onSettingsClick,
                 onSearchClick = onSearchClick,
                 onHistoryClick = onHistoryClick
             )
@@ -970,7 +989,7 @@ fun HomeScreen(
                     0 -> {}
                     1 -> onGenresClick()
                     2 -> onDownloadsClick()
-                    else -> showSoon("Conta na próxima etapa.")
+                    else -> onSettingsClick()
                 }
             }
         )

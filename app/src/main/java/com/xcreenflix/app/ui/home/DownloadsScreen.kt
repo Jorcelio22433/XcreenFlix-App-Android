@@ -168,6 +168,7 @@ fun DownloadsScreen(
     onRemove: (DownloadEntry) -> Unit,
     onHomeClick: () -> Unit = {},
     onGenresClick: () -> Unit = {},
+    onSettingsClick: () -> Unit = {},
     searchActive: Boolean = false,
     searchQuery: String = "",
     onSearchClick: () -> Unit = {},
@@ -224,13 +225,6 @@ fun DownloadsScreen(
     val listBottomPadding = if (offlineOnly) 24.dp else 128.dp
     val emptyBottomPadding = if (offlineOnly) 24.dp else 88.dp
 
-    fun showSoon(message: String) {
-        scope.launch {
-            snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar(message)
-        }
-    }
-
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -255,7 +249,7 @@ fun DownloadsScreen(
                     TopBarIcon(
                         icon = Icons.Rounded.Settings,
                         description = "Definições",
-                        onClick = { showSoon("Definições na próxima etapa.") }
+                        onClick = onSettingsClick
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TopBarIcon(
@@ -471,10 +465,7 @@ fun DownloadsScreen(
                         0 -> onHomeClick()
                         1 -> onGenresClick()
                         2 -> {}
-                        else -> scope.launch {
-                            snackbarHostState.currentSnackbarData?.dismiss()
-                            snackbarHostState.showSnackbar("Conta na próxima etapa.")
-                        }
+                        else -> onSettingsClick()
                     }
                 }
             )

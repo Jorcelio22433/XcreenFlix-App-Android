@@ -99,7 +99,8 @@ fun GenresRoute(
     onGenreClick: (GenreCard) -> Unit,
     onPedidosClick: () -> Unit,
     onHistoryClick: () -> Unit,
-    onDownloadsClick: () -> Unit = {}
+    onDownloadsClick: () -> Unit = {},
+    onSettingsClick: () -> Unit = {}
 ) {
     BackHandler(enabled = searchActive) { onSearchClose() }
     BackHandler(enabled = !searchActive) { onHomeClick() }
@@ -152,7 +153,8 @@ fun GenresRoute(
         onGenreClick = onGenreClick,
         onPedidosClick = onPedidosClick,
         onHistoryClick = onHistoryClick,
-        onDownloadsClick = onDownloadsClick
+        onDownloadsClick = onDownloadsClick,
+        onSettingsClick = onSettingsClick
     )
 }
 
@@ -170,18 +172,12 @@ private fun GenresScreen(
     onGenreClick: (GenreCard) -> Unit,
     onPedidosClick: () -> Unit,
     onHistoryClick: () -> Unit,
-    onDownloadsClick: () -> Unit = {}
+    onDownloadsClick: () -> Unit = {},
+    onSettingsClick: () -> Unit = {}
 ) {
     val gridState = rememberLazyGridState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-
-    fun showSoon(message: String) {
-        scope.launch {
-            snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar(message)
-        }
-    }
 
     Box(
         modifier = Modifier
@@ -206,7 +202,7 @@ private fun GenresScreen(
                     TopBarIcon(
                         icon = Icons.Rounded.Settings,
                         description = "Definições",
-                        onClick = { showSoon("Definições na próxima etapa.") }
+                        onClick = onSettingsClick
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TopBarIcon(
@@ -313,7 +309,7 @@ private fun GenresScreen(
                     0 -> onHomeClick()
                     1 -> {}
                     2 -> onDownloadsClick()
-                    else -> showSoon("Conta na próxima etapa.")
+                    else -> onSettingsClick()
                 }
             }
         )
