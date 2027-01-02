@@ -329,6 +329,32 @@ fun HomeRoute(
         showSettings -> {
             SettingsScreen(
                 onBack = { showSettings = false },
+                onHomeClick = {
+                    showSettings = false
+                    showDownloads = false
+                    showGenres = false
+                    showHistory = false
+                    showPedidos = false
+                    showContinueAll = false
+                    detailStack = emptyList()
+                    recommendationsSpec = null
+                    recommendationsOverDetail = false
+                    searchOpen = false
+                    searchQuery = ""
+                },
+                onGenresClick = {
+                    showSettings = false
+                    showDownloads = false
+                    showGenres = true
+                    showHistory = false
+                    showPedidos = false
+                    showContinueAll = false
+                    detailStack = emptyList()
+                    recommendationsSpec = null
+                    recommendationsOverDetail = false
+                    searchOpen = false
+                    searchQuery = ""
+                },
                 onHistoryClick = {
                     showSettings = false
                     historyItems = HistoryStore.load(context)
