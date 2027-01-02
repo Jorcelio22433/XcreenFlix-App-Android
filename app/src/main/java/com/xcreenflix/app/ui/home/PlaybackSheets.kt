@@ -490,11 +490,30 @@ private fun pickEpisodeDownloadSource(
         format != "iframe" && url.startsWith("http", ignoreCase = true)
     }
     val pool = direct.ifEmpty { sources }
-    return pool.firstOrNull {
+    val chosenAudio = audioTag(chosen)
+    val audioPool = if (chosenAudio != null) {
+        pool.filter { audioTag(it) == chosenAudio }
+    } else {
+        pool
+    }
+    if (chosenAudio != null && audioPool.isEmpty()) return null
+    return audioPool.firstOrNull {
         it.server == chosen.server && it.serverIndex == chosen.serverIndex
-    } ?: pool.firstOrNull { it.server == chosen.server }
-        ?: pool.getOrNull(chosen.serverIndex)
-        ?: pool.firstOrNull()
+    } ?: audioPool.firstOrNull { it.server == chosen.server }
+        ?: audioPool.getOrNull(chosen.serverIndex)
+        ?: audioPool.firstOrNull()
+}
+
+private fun audioTag(source: PlaySource): String? {
+    val raw = source.audioLabel?.takeIf { it.isNotBlank() }
+        ?: source.audio?.takeIf { it.isNotBlank() }
+        ?: return null
+    val normalized = raw.trim().lowercase()
+    return when {
+        normalized.startsWith("dub") -> "DUB"
+        normalized.startsWith("leg") || normalized.startsWith("sub") -> "LEG"
+        else -> raw.trim().uppercase()
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -564,15 +583,10 @@ fun MultiEpisodeDownloadHost(
             direct.ifEmpty { baseSources }
         }
         if (internalSources.isNotEmpty()) {
-            val count = active.episodes.size
             ServerChoiceSheet(
                 title = active.item.title,
                 sources = internalSources,
-                note = if (count == 1) {
-                    "Escolhe o servidor para baixar 1 episódio dentro do app."
-                } else {
-                    "Escolhe o servidor para baixar $count episódios dentro do app."
-                },
+                note = "Escolhe o servidor. Só entram os episódios com o áudio escolhido.",
                 onDismiss = onClose,
                 onBack = onClose,
                 onSelect = { source ->
@@ -598,7 +612,7 @@ fun MultiEpisodeDownloadHost(
                         if (entries.size < active.episodes.size) {
                             Toast.makeText(
                                 context,
-                                "${entries.size} de ${active.episodes.size} episódios disponíveis neste servidor.",
+                                "${entries.size} de ${active.episodes.size} episódios disponíveis neste áudio.",
                                 Toast.LENGTH_LONG
                             ).show()
                         }
@@ -609,7 +623,7 @@ fun MultiEpisodeDownloadHost(
                     } else {
                         Toast.makeText(
                             context,
-                            "Nenhum servidor disponível para os episódios escolhidos.",
+                            "Nenhum episódio selecionado está disponível neste áudio.",
                             Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -1226,15 +1240,8 @@ private fun ServerOptionRow(
 }
 
 private fun serverBadge(source: PlaySource): String? {
-    val raw = source.audioLabel?.takeIf { it.isNotBlank() }
-        ?: source.audio?.takeIf { it.isNotBlank() }
-        ?: return source.quality?.takeIf { it.isNotBlank() }?.uppercase()
-    val normalized = raw.trim().lowercase()
-    return when {
-        normalized.startsWith("dub") -> "DUB"
-        normalized.startsWith("leg") || normalized.startsWith("sub") -> "LEG"
-        else -> raw.trim().uppercase()
-    }
+    audioTag(source)?.let { return it }
+    return source.quality?.takeIf { it.isNotBlank() }?.uppercase()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

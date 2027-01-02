@@ -278,14 +278,20 @@ fun DownloadsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    DownloadTab(
-                        label = "Baixados",
-                        count = completed.size,
-                        selected = true,
-                        onClick = {},
-                        modifier = Modifier.weight(1f)
+                    Text(
+                        text = if (completed.isNotEmpty()) {
+                            "Baixados (${completed.size})"
+                        } else {
+                            "Baixados"
+                        },
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        ),
+                        color = Color.White
                     )
                 }
             } else {

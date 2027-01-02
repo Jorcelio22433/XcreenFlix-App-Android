@@ -499,13 +499,11 @@ object DownloadStore {
             id = entry.id,
             extension = extension
         )
-        val artwork = entry.localArtworkFile
-        val artworkName = artwork?.let {
-            "${videoName.substringBeforeLast('.')}.jpg"
-        }
+        val artworkName = "${videoName.substringBeforeLast('.')}.jpg"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val directory = Environment.DIRECTORY_DOWNLOADS + "/" +
                 segments.joinToString("/")
+            deleteMediaStoreFile(appContext, directory, artworkName)
             if (mediaStoreFileExists(appContext, directory, videoName)) {
                 return DownloadExportResult.EXISTS
             }
@@ -516,17 +514,6 @@ object DownloadStore {
                 displayName = videoName,
                 mimeType = mimeTypeFor(extension)
             )
-            if (videoOk && artwork != null && artworkName != null &&
-                !mediaStoreFileExists(appContext, directory, artworkName)
-            ) {
-                writeMediaStoreFile(
-                    context = appContext,
-                    source = artwork,
-                    relativeDir = directory,
-                    displayName = artworkName,
-                    mimeType = "image/jpeg"
-                )
-            }
             return if (videoOk) {
                 DownloadExportResult.SAVED
             } else {
@@ -539,28 +526,18 @@ object DownloadStore {
             return DownloadExportResult.FAILED
         }
         val directory = legacyExportDir(segments)
+        runCatching { File(directory, artworkName).delete() }
         val target = File(directory, videoName)
         if (target.isFile && target.length() > 0L) {
             return DownloadExportResult.EXISTS
         }
         val videoOk = writeLegacyFile(source, target)
         if (videoOk) {
-            val scanned = mutableListOf(target.absolutePath)
-            val mimes = mutableListOf(mimeTypeFor(extension))
-            if (artwork != null && artworkName != null) {
-                val artworkTarget = File(directory, artworkName)
-                if (!artworkTarget.isFile || artworkTarget.length() <= 0L) {
-                    if (writeLegacyFile(artwork, artworkTarget)) {
-                        scanned += artworkTarget.absolutePath
-                        mimes += "image/jpeg"
-                    }
-                }
-            }
             runCatching {
                 MediaScannerConnection.scanFile(
                     appContext,
-                    scanned.toTypedArray(),
-                    mimes.toTypedArray(),
+                    arrayOf(target.absolutePath),
+                    arrayOf(mimeTypeFor(extension)),
                     null
                 )
             }
@@ -569,6 +546,48 @@ object DownloadStore {
             DownloadExportResult.SAVED
         } else {
             DownloadExportResult.FAILED
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun deleteMediaStoreFile(
+        context: Context,
+        relativeDir: String,
+        displayName: String
+    ) {
+        runCatching {
+            val resolver = context.contentResolver
+            val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            resolver.query(
+                collection,
+                arrayOf(
+                    MediaStore.MediaColumns._ID,
+                    MediaStore.MediaColumns.RELATIVE_PATH
+                ),
+                "${MediaStore.MediaColumns.DISPLAY_NAME}=?",
+                arrayOf(displayName),
+                null
+            )?.use { cursor ->
+                val idIndex = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                val pathIndex = cursor.getColumnIndexOrThrow(
+                    MediaStore.MediaColumns.RELATIVE_PATH
+                )
+                while (cursor.moveToNext()) {
+                    val storedPath = cursor.getString(pathIndex)
+                        .orEmpty()
+                        .trimEnd('/')
+                    if (storedPath.equals(relativeDir.trimEnd('/'), ignoreCase = true)) {
+                        val id = cursor.getLong(idIndex)
+                        runCatching {
+                            resolver.delete(
+                                collection,
+                                "${MediaStore.MediaColumns._ID}=?",
+                                arrayOf(id.toString())
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
