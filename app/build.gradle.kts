@@ -25,8 +25,8 @@ android {
         applicationId = "com.xcreenflix.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 51
-        versionName = "1.7.2"
+        versionCode = 52
+        versionName = "1.7.3"
 
         buildConfigField("String", "TMDB_API_KEY", "\"$escapedKey\"")
         vectorDrawables {

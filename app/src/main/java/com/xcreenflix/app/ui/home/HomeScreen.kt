@@ -146,6 +146,8 @@ import com.xcreenflix.app.data.DownloadStore
 import com.xcreenflix.app.data.HistoryStore
 import com.xcreenflix.app.data.HomeRepository
 import com.xcreenflix.app.data.HomeSectionSpec
+import com.xcreenflix.app.data.HomeVisibilityPrefs
+import com.xcreenflix.app.data.HomeVisibilityStore
 import com.xcreenflix.app.data.MediaItem
 import com.xcreenflix.app.data.PlaySource
 import com.xcreenflix.app.data.WatchProgressEntry
@@ -217,7 +219,9 @@ fun HomeRoute(
     var recommendationsOverDetail by remember { mutableStateOf(false) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showMenuOrganization by rememberSaveable { mutableStateOf(false) }
     var showDownloads by rememberSaveable { mutableStateOf(offlineDownloadsOnly) }
+    var returnToSettingsFromDownloads by rememberSaveable { mutableStateOf(false) }
     var downloadToastMessage by remember { mutableStateOf<String?>(null) }
     var downloadToastKey by remember { mutableIntStateOf(0) }
     var downloadedPlaybackRequest by remember { mutableStateOf<PlaybackRequest?>(null) }
@@ -230,8 +234,23 @@ fun HomeRoute(
     val repository = remember { HomeRepository() }
     val progressFlow = remember(context) { WatchProgressStore.entries(context) }
     val watchProgress by progressFlow.collectAsStateWithLifecycle()
+    val settingsContinueWatching = watchProgress.map { entry ->
+        ContinueItem(
+            id = entry.entryKey,
+            title = entry.item.title,
+            posterUrl = (
+                entry.artworkUrl
+                    ?: entry.item.episodeStillUrl
+                    ?: entry.item.backdropUrl
+                    ?: entry.item.posterUrl
+                ).orEmpty(),
+            progress = entry.progress
+        )
+    }
     val downloadFlow = remember(context) { DownloadStore.entries(context) }
     val downloads by downloadFlow.collectAsStateWithLifecycle()
+    val visibilityFlow = remember(context) { HomeVisibilityStore.state(context) }
+    val homeVisibility by visibilityFlow.collectAsStateWithLifecycle()
     var historyItems by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     val allSection = allSectionId?.let { id -> homeSectionSpecs.firstOrNull { it.id == id } }
     val openDetailFrom: (MediaItem, Boolean) -> Unit = { item, fromHistory ->
@@ -326,12 +345,48 @@ fun HomeRoute(
         (detailStack.isEmpty() || recommendationsOverDetail)
 
     when {
+        showMenuOrganization -> {
+            MenuOrganizationScreen(
+                visibility = homeVisibility,
+                onBack = { showMenuOrganization = false },
+                onHeroChange = { HomeVisibilityStore.setHeroVisible(context, it) },
+                onContinueWatchingChange = {
+                    HomeVisibilityStore.setContinueWatchingVisible(context, it)
+                },
+                onAllSectionsChange = {
+                    HomeVisibilityStore.setAllSectionsVisible(context, it)
+                },
+                onSectionChange = { id, visible ->
+                    HomeVisibilityStore.setSectionVisible(context, id, visible)
+                },
+                onHideAll = { HomeVisibilityStore.hideAll(context) },
+                onShowAll = { HomeVisibilityStore.showAll(context) }
+            )
+        }
+
         showSettings -> {
-            SettingsScreen(
-                onBack = { showSettings = false },
-                onHomeClick = {
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (showContinueAll) {
+                    ContinueWatchingScreen(
+                        entries = watchProgress,
+                        onBack = { showContinueAll = false },
+                        onEntryClick = { entry ->
+                            episodePlaybackRequest = entry.toPlaybackRequest()
+                        },
+                        onEntryRemove = { entry ->
+                            WatchProgressStore.remove(context, entry)
+                        },
+                        onClearAll = {
+                            WatchProgressStore.clear(context)
+                        }
+                    )
+                } else {
+                    SettingsScreen(
+                        onBack = { showSettings = false },
+                        onHomeClick = {
                     showSettings = false
                     showDownloads = false
+                    returnToSettingsFromDownloads = false
                     showGenres = false
                     showHistory = false
                     showPedidos = false
@@ -345,6 +400,7 @@ fun HomeRoute(
                 onGenresClick = {
                     showSettings = false
                     showDownloads = false
+                    returnToSettingsFromDownloads = false
                     showGenres = true
                     showHistory = false
                     showPedidos = false
@@ -363,14 +419,29 @@ fun HomeRoute(
                 onDownloadsClick = {
                     showSettings = false
                     showDownloads = true
+                    returnToSettingsFromDownloads = true
                     showGenres = false
                     showHistory = false
                     showPedidos = false
                     showContinueAll = false
                     searchOpen = false
                     searchQuery = ""
+                },
+                        onMenuOrderClick = { showMenuOrganization = true },
+                        onContinueSeeAllClick = { showContinueAll = true },
+                        continueWatching = settingsContinueWatching,
+                        onContinueClick = { item ->
+                            watchProgress.firstOrNull { it.entryKey == item.id }?.let { entry ->
+                                episodePlaybackRequest = entry.toPlaybackRequest()
+                            }
+                        }
+                    )
                 }
-            )
+                PlaybackHost(
+                    request = episodePlaybackRequest,
+                    onClose = { episodePlaybackRequest = null }
+                )
+            }
         }
 
         showHistory -> {
@@ -477,9 +548,16 @@ fun HomeRoute(
                             showDownloads = false
                             searchOpen = false
                             searchQuery = ""
+                            if (returnToSettingsFromDownloads) {
+                                returnToSettingsFromDownloads = false
+                                showSettings = true
+                            }
                         }
                     },
-                    onSettingsClick = { showSettings = true },
+                    onSettingsClick = {
+                        returnToSettingsFromDownloads = false
+                        showSettings = true
+                    },
                     onPlay = playDownloaded,
                     onPause = { DownloadService.pause(context.applicationContext, it.id) },
                     onResume = { DownloadService.resume(context.applicationContext, it.id) },
@@ -487,6 +565,7 @@ fun HomeRoute(
                     onRemove = { DownloadService.remove(context.applicationContext, it.id) },
                     onHomeClick = {
                         showDownloads = false
+                        returnToSettingsFromDownloads = false
                         showGenres = false
                         showHistory = false
                         showPedidos = false
@@ -499,6 +578,7 @@ fun HomeRoute(
                     },
                     onGenresClick = {
                         showDownloads = false
+                        returnToSettingsFromDownloads = false
                         showGenres = true
                         showHistory = false
                         showPedidos = false
@@ -627,6 +707,7 @@ fun HomeRoute(
             Box(modifier = Modifier.fillMaxSize()) {
                 HomeScreen(
                     state = state,
+                    visibility = homeVisibility,
                     onRetry = { viewModel.load(force = true) },
                     onOpenSectionAll = { section ->
                         allSectionPage = 1
@@ -763,6 +844,7 @@ fun HomeRoute(
 @Composable
 fun HomeScreen(
     state: HomeUiState,
+    visibility: HomeVisibilityPrefs = HomeVisibilityPrefs(),
     onRetry: () -> Unit,
     onRefresh: () -> Unit = onRetry,
     onOpenSectionAll: (HomeSectionSpec) -> Unit = {},
@@ -898,22 +980,24 @@ fun HomeScreen(
                     .nestedScroll(pullConnection),
                 contentPadding = PaddingValues(bottom = 122.dp)
             ) {
-                item(key = "hero") {
-                    when {
-                        state.heroLoading && state.hero.isEmpty() -> HeroLoading()
-                        state.hero.isEmpty() -> HeroUnavailable(onRetry = onRetry)
-                        else -> HeroBanner(
-                            hero = state.hero,
-                            onPlayClick = openItem,
-                            onInfoClick = openItem,
-                            backdropOf = { it.backdropHighUrl },
-                            pullProvider = { pull },
-                            refreshSignal = refreshSignal
-                        )
+                if (visibility.showHero) {
+                    item(key = "hero") {
+                        when {
+                            state.heroLoading && state.hero.isEmpty() -> HeroLoading()
+                            state.hero.isEmpty() -> HeroUnavailable(onRetry = onRetry)
+                            else -> HeroBanner(
+                                hero = state.hero,
+                                onPlayClick = openItem,
+                                onInfoClick = openItem,
+                                backdropOf = { it.backdropHighUrl },
+                                pullProvider = { pull },
+                                refreshSignal = refreshSignal
+                            )
+                        }
                     }
                 }
 
-                if (continueWatching.isNotEmpty()) {
+                if (visibility.showContinueWatching && continueWatching.isNotEmpty()) {
                     item(key = "continuar-assistindo") {
                         Box(Modifier.graphicsLayer { translationY = pull }) {
                             ContinueWatchingRow(
@@ -927,7 +1011,7 @@ fun HomeScreen(
                 }
 
                 items(
-                    items = state.sections,
+                    items = state.sections.filterNot { it.spec.id in visibility.hiddenSections },
                     key = { it.spec.id }
                 ) { section ->
                     Box(Modifier.graphicsLayer { translationY = pull }) {
