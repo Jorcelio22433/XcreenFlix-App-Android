@@ -129,13 +129,13 @@ fun SettingsScreen(
             SettingsHero(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(270.dp)
+                    .height(220.dp)
             )
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 18.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
             SectionTitle("BIBLIOTECA")
@@ -292,84 +292,56 @@ private fun SettingsHero(modifier: Modifier = Modifier) {
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.36f),
-                        0.45f to Color.Black.copy(alpha = 0.42f),
-                        1.0f to Color.Black.copy(alpha = 0.96f)
+                        0.0f to Color.Black.copy(alpha = 0.34f),
+                        0.55f to Color.Black.copy(alpha = 0.38f),
+                        1.0f to Color.Black.copy(alpha = 0.88f)
                     )
                 )
         )
 
         Column(
-            modifier = Modifier.align(Alignment.Center),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(bottom = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Image(
                 painter = painterResource(R.drawable.app_logo),
                 contentDescription = "XcreenFlix",
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.size(76.dp)
+                modifier = Modifier.size(50.dp)
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = "XcreenFlix",
                 color = Color.White,
-                fontSize = 24.sp,
+                fontSize = 19.sp,
                 fontWeight = FontWeight.Bold
             )
-            Spacer(Modifier.height(20.dp))
-            Row(
+            Spacer(Modifier.height(14.dp))
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 26.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.Transparent)
+                    .border(
+                        width = 1.dp,
+                        color = Color.White.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(50)
+                    )
+                    .clickable(onClick = {})
+                    .padding(horizontal = 18.dp, vertical = 11.dp),
+                contentAlignment = Alignment.Center
             ) {
-                HeroButton(
-                    text = "Criar conta",
-                    primary = true,
-                    onClick = {},
-                    modifier = Modifier.weight(1f)
-                )
-                HeroButton(
-                    text = "Entrar",
-                    primary = false,
-                    onClick = {},
-                    modifier = Modifier.weight(1f)
+                Text(
+                    text = "Continuar com Google",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun HeroButton(
-    text: String,
-    primary: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val shape = RoundedCornerShape(50)
-    Box(
-        modifier = modifier
-            .height(42.dp)
-            .clip(shape)
-            .background(
-                if (primary) Color.White else Color.White.copy(alpha = 0.14f)
-            )
-            .border(
-                width = 1.dp,
-                color = if (primary) Color.White else Color.White.copy(alpha = 0.42f),
-                shape = shape
-            )
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text,
-            color = if (primary) Color.Black else Color.White,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1
-        )
     }
 }
 
