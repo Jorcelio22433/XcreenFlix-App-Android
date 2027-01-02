@@ -18,10 +18,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,8 +31,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -50,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -65,6 +67,7 @@ import com.xcreenflix.app.BuildConfig
 import com.xcreenflix.app.R
 import com.xcreenflix.app.data.MediaItem
 import com.xcreenflix.app.ui.components.openTelegramSupport
+import com.xcreenflix.app.ui.onboarding.OnboardingPosters
 
 private val SettingsBg = Color.Black
 private val SettingsCard = Color.White.copy(alpha = 0.055f)
@@ -121,83 +124,35 @@ fun SettingsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
                 .verticalScroll(rememberScrollState())
         ) {
-            Box(
+            SettingsHero(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                contentAlignment = Alignment.CenterEnd
-            ) {
-                TopBarIcon(
-                    icon = Icons.Rounded.Search,
-                    description = "Pesquisar",
-                    onClick = onSearchClick
-                )
-            }
+                    .height(270.dp)
+            )
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(SettingsCard)
-                    .border(
-                        1.dp,
-                        Color.White.copy(alpha = 0.10f),
-                        RoundedCornerShape(24.dp)
-                    )
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.app_logo),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(58.dp)
-                        .clip(CircleShape)
-                        .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-                )
-                Spacer(Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "XcreenFlix",
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Versão ${BuildConfig.VERSION_NAME}",
-                        color = Color.White.copy(alpha = 0.58f),
-                        fontSize = 12.sp,
-                        maxLines = 1
-                    )
-                }
-            }
-
             SectionTitle("BIBLIOTECA")
 
             SettingsCardGroup {
-                ContinueWatching(
-                    items = continueWatching.take(3),
-                    onItemClick = onContinueClick,
-                    onSeeAllClick = onContinueSeeAllClick
+                SettingsRow(
+                    icon = Icons.Rounded.SmartDisplay,
+                    title = "Continuar a ver",
+                    subtitle = "Filmes e séries que ainda não terminaste",
+                    onClick = onContinueSeeAllClick
                 )
                 SettingsDivider()
-                HistoryPreview(
-                    items = historyItems.take(3),
-                    onItemClick = onHistoryItemClick,
-                    onSeeAllClick = onHistoryClick
+                SettingsRow(
+                    icon = Icons.Rounded.History,
+                    title = "Histórico",
+                    subtitle = "Filmes e séries vistos recentemente",
+                    onClick = onHistoryClick
                 )
                 SettingsDivider()
                 SettingsRow(
@@ -282,6 +237,143 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun SettingsHero(modifier: Modifier = Modifier) {
+    val tiles = listOf(
+        OnboardingPosters[0],
+        OnboardingPosters[1],
+        OnboardingPosters[2],
+        OnboardingPosters[3],
+        OnboardingPosters[4],
+        OnboardingPosters[0]
+    )
+    Box(modifier = modifier.background(Color.Black)) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                tiles.take(3).forEach { res ->
+                    Image(
+                        painter = painterResource(res),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                tiles.drop(3).forEach { res ->
+                    Image(
+                        painter = painterResource(res),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.36f),
+                        0.45f to Color.Black.copy(alpha = 0.42f),
+                        1.0f to Color.Black.copy(alpha = 0.96f)
+                    )
+                )
+        )
+
+        Column(
+            modifier = Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Image(
+                painter = painterResource(R.drawable.app_logo),
+                contentDescription = "XcreenFlix",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(76.dp)
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "XcreenFlix",
+                color = Color.White,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 26.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                HeroButton(
+                    text = "Criar conta",
+                    primary = true,
+                    onClick = {},
+                    modifier = Modifier.weight(1f)
+                )
+                HeroButton(
+                    text = "Entrar",
+                    primary = false,
+                    onClick = {},
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroButton(
+    text: String,
+    primary: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(50)
+    Box(
+        modifier = modifier
+            .height(42.dp)
+            .clip(shape)
+            .background(
+                if (primary) Color.White else Color.White.copy(alpha = 0.14f)
+            )
+            .border(
+                width = 1.dp,
+                color = if (primary) Color.White else Color.White.copy(alpha = 0.42f),
+                shape = shape
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            color = if (primary) Color.Black else Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
 private fun ContinueWatching(
     items: List<ContinueItem>,
     onItemClick: (ContinueItem) -> Unit,
@@ -319,14 +411,18 @@ private fun ContinueWatching(
                 fontSize = 12.sp
             )
         } else {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(items, key = { it.id }) { item ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items.forEach { item ->
                     SettingsPreviewCard(
                         title = item.title,
                         subtitle = null,
                         imageUrl = item.posterUrl,
                         progress = item.progress,
-                        onClick = { onItemClick(item) }
+                        onClick = { onItemClick(item) },
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
@@ -372,14 +468,18 @@ private fun HistoryPreview(
                 fontSize = 12.sp
             )
         } else {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(items, key = { it.id }) { item ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items.forEach { item ->
                     SettingsPreviewCard(
                         title = item.title,
                         subtitle = item.year?.takeIf { it.isNotBlank() },
                         imageUrl = item.backdropUrl ?: item.posterUrl,
                         progress = null,
-                        onClick = { onItemClick(item) }
+                        onClick = { onItemClick(item) },
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
@@ -393,19 +493,19 @@ private fun SettingsPreviewCard(
     subtitle: String?,
     imageUrl: String?,
     progress: Float?,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(8.dp)
     Column(
-        modifier = Modifier
-            .width(224.dp)
+        modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(126.dp)
+                .aspectRatio(16f / 9f)
                 .clip(shape)
                 .background(SettingsCard)
                 .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
@@ -421,13 +521,13 @@ private fun SettingsPreviewCard(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .height(4.dp)
+                        .height(3.dp)
                         .background(SettingsLine)
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(progress.coerceIn(0f, 1f))
-                            .height(4.dp)
+                            .height(3.dp)
                             .background(Color.White)
                     )
                 }
@@ -436,22 +536,22 @@ private fun SettingsPreviewCard(
         Text(
             text = title,
             color = Color.White,
-            fontSize = 14.sp,
-            lineHeight = 18.sp,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 7.dp)
+            modifier = Modifier.padding(top = 5.dp)
         )
         if (!subtitle.isNullOrBlank()) {
             Text(
                 text = subtitle,
                 color = Color.White.copy(alpha = 0.68f),
-                fontSize = 12.sp,
+                fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 3.dp)
+                modifier = Modifier.padding(top = 2.dp)
             )
         }
     }
