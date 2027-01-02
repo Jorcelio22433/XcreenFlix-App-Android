@@ -1,5 +1,6 @@
 package com.xcreenflix.app.ui.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -61,6 +62,8 @@ fun MenuOrganizationScreen(
     onShowAll: () -> Unit
 ) {
     val allSectionsVisible = visibility.hiddenSections.isEmpty()
+
+    BackHandler(onBack = onBack)
 
     Box(
         modifier = Modifier

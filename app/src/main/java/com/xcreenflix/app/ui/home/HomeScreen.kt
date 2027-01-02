@@ -222,6 +222,8 @@ fun HomeRoute(
     var showMenuOrganization by rememberSaveable { mutableStateOf(false) }
     var showDownloads by rememberSaveable { mutableStateOf(offlineDownloadsOnly) }
     var returnToSettingsFromDownloads by rememberSaveable { mutableStateOf(false) }
+    var returnToSettingsFromHistory by rememberSaveable { mutableStateOf(false) }
+    var returnToSettingsFromDetail by rememberSaveable { mutableStateOf(false) }
     var downloadToastMessage by remember { mutableStateOf<String?>(null) }
     var downloadToastKey by remember { mutableIntStateOf(0) }
     var downloadedPlaybackRequest by remember { mutableStateOf<PlaybackRequest?>(null) }
@@ -252,6 +254,10 @@ fun HomeRoute(
     val visibilityFlow = remember(context) { HomeVisibilityStore.state(context) }
     val homeVisibility by visibilityFlow.collectAsStateWithLifecycle()
     var historyItems by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
+
+    LaunchedEffect(showSettings) {
+        if (showSettings) historyItems = HistoryStore.load(context)
+    }
     val allSection = allSectionId?.let { id -> homeSectionSpecs.firstOrNull { it.id == id } }
     val openDetailFrom: (MediaItem, Boolean) -> Unit = { item, fromHistory ->
         val detailItem = if (item.isEpisodeEntry()) item.forContentDetails() else item
@@ -348,7 +354,10 @@ fun HomeRoute(
         showMenuOrganization -> {
             MenuOrganizationScreen(
                 visibility = homeVisibility,
-                onBack = { showMenuOrganization = false },
+                onBack = {
+                    showMenuOrganization = false
+                    showSettings = true
+                },
                 onHeroChange = { HomeVisibilityStore.setHeroVisible(context, it) },
                 onContinueWatchingChange = {
                     HomeVisibilityStore.setContinueWatchingVisible(context, it)
@@ -365,77 +374,150 @@ fun HomeRoute(
         }
 
         showSettings -> {
-            Box(modifier = Modifier.fillMaxSize()) {
-                if (showContinueAll) {
-                    ContinueWatchingScreen(
-                        entries = watchProgress,
-                        onBack = { showContinueAll = false },
-                        onEntryClick = { entry ->
-                            episodePlaybackRequest = entry.toPlaybackRequest()
-                        },
-                        onEntryRemove = { entry ->
-                            WatchProgressStore.remove(context, entry)
-                        },
-                        onClearAll = {
-                            WatchProgressStore.clear(context)
-                        }
-                    )
+            BackHandler(enabled = searchOpen) {
+                if (searchResultsQuery != null) {
+                    searchResultsQuery = null
                 } else {
-                    SettingsScreen(
-                        onBack = { showSettings = false },
-                        onHomeClick = {
-                    showSettings = false
-                    showDownloads = false
-                    returnToSettingsFromDownloads = false
-                    showGenres = false
-                    showHistory = false
-                    showPedidos = false
-                    showContinueAll = false
-                    detailStack = emptyList()
-                    recommendationsSpec = null
-                    recommendationsOverDetail = false
                     searchOpen = false
                     searchQuery = ""
-                },
-                onGenresClick = {
-                    showSettings = false
-                    showDownloads = false
-                    returnToSettingsFromDownloads = false
-                    showGenres = true
-                    showHistory = false
-                    showPedidos = false
-                    showContinueAll = false
-                    detailStack = emptyList()
-                    recommendationsSpec = null
-                    recommendationsOverDetail = false
-                    searchOpen = false
-                    searchQuery = ""
-                },
-                onHistoryClick = {
-                    showSettings = false
-                    historyItems = HistoryStore.load(context)
-                    showHistory = true
-                },
-                onDownloadsClick = {
-                    showSettings = false
-                    showDownloads = true
-                    returnToSettingsFromDownloads = true
-                    showGenres = false
-                    showHistory = false
-                    showPedidos = false
-                    showContinueAll = false
-                    searchOpen = false
-                    searchQuery = ""
-                },
-                        onMenuOrderClick = { showMenuOrganization = true },
-                        onContinueSeeAllClick = { showContinueAll = true },
-                        continueWatching = settingsContinueWatching,
-                        onContinueClick = { item ->
-                            watchProgress.firstOrNull { it.entryKey == item.id }?.let { entry ->
-                                episodePlaybackRequest = entry.toPlaybackRequest()
+                }
+            }
+            Box(modifier = Modifier.fillMaxSize()) {
+                when {
+                    searchOpen && searchResultsQuery != null -> {
+                        SearchResultsRoute(
+                            query = searchResultsQuery.orEmpty(),
+                            initialPage = searchPage,
+                            onPageChange = { searchPage = it },
+                            onBack = { searchResultsQuery = null },
+                            onItemClick = { item ->
+                                searchOpen = false
+                                searchResultsQuery = null
+                                searchQuery = ""
+                                returnToSettingsFromDetail = true
+                                showSettings = false
+                                openDetailFrom(item, false)
                             }
+                        )
+                    }
+
+                    searchOpen -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black)
+                        ) {
+                            HomeSearchBar(
+                                query = searchQuery,
+                                onQueryChange = { searchQuery = it },
+                                onBack = {
+                                    searchOpen = false
+                                    searchQuery = ""
+                                    searchResultsQuery = null
+                                },
+                                onSubmit = { query ->
+                                    val trimmed = query.trim()
+                                    if (trimmed.isNotEmpty()) {
+                                        searchQuery = trimmed
+                                        searchPage = 1
+                                        searchResultsQuery = trimmed
+                                    }
+                                }
+                            )
                         }
-                    )
+                    }
+
+                    showContinueAll -> {
+                        ContinueWatchingScreen(
+                            entries = watchProgress,
+                            onBack = { showContinueAll = false },
+                            onEntryClick = { entry ->
+                                episodePlaybackRequest = entry.toPlaybackRequest()
+                            },
+                            onEntryRemove = { entry ->
+                                WatchProgressStore.remove(context, entry)
+                            },
+                            onClearAll = {
+                                WatchProgressStore.clear(context)
+                            }
+                        )
+                    }
+
+                    else -> {
+                        SettingsScreen(
+                            onBack = { showSettings = false },
+                            onHomeClick = {
+                                showSettings = false
+                                showDownloads = false
+                                returnToSettingsFromDownloads = false
+                                returnToSettingsFromHistory = false
+                                returnToSettingsFromDetail = false
+                                showGenres = false
+                                showHistory = false
+                                showPedidos = false
+                                showContinueAll = false
+                                detailStack = emptyList()
+                                recommendationsSpec = null
+                                recommendationsOverDetail = false
+                                searchOpen = false
+                                searchQuery = ""
+                            },
+                            onGenresClick = {
+                                showSettings = false
+                                showDownloads = false
+                                returnToSettingsFromDownloads = false
+                                returnToSettingsFromHistory = false
+                                returnToSettingsFromDetail = false
+                                showGenres = true
+                                showHistory = false
+                                showPedidos = false
+                                showContinueAll = false
+                                detailStack = emptyList()
+                                recommendationsSpec = null
+                                recommendationsOverDetail = false
+                                searchOpen = false
+                                searchQuery = ""
+                            },
+                            onHistoryClick = {
+                                returnToSettingsFromHistory = true
+                                showSettings = false
+                                historyItems = HistoryStore.load(context)
+                                showHistory = true
+                            },
+                            onDownloadsClick = {
+                                showSettings = false
+                                showDownloads = true
+                                returnToSettingsFromDownloads = true
+                                returnToSettingsFromHistory = false
+                                returnToSettingsFromDetail = false
+                                showGenres = false
+                                showHistory = false
+                                showPedidos = false
+                                showContinueAll = false
+                                searchOpen = false
+                                searchQuery = ""
+                            },
+                            onSearchClick = {
+                                searchOpen = true
+                                searchQuery = ""
+                                searchResultsQuery = null
+                            },
+                            onMenuOrderClick = { showMenuOrganization = true },
+                            onContinueSeeAllClick = { showContinueAll = true },
+                            continueWatching = settingsContinueWatching,
+                            onContinueClick = { item ->
+                                watchProgress.firstOrNull { it.entryKey == item.id }?.let { entry ->
+                                    episodePlaybackRequest = entry.toPlaybackRequest()
+                                }
+                            },
+                            historyItems = historyItems,
+                            onHistoryItemClick = { item ->
+                                returnToSettingsFromDetail = true
+                                showSettings = false
+                                openDetailFrom(item, false)
+                            }
+                        )
+                    }
                 }
                 PlaybackHost(
                     request = episodePlaybackRequest,
@@ -447,7 +529,13 @@ fun HomeRoute(
         showHistory -> {
             HistoryScreen(
                 items = historyItems,
-                onBack = { showHistory = false },
+                onBack = {
+                    showHistory = false
+                    if (returnToSettingsFromHistory) {
+                        returnToSettingsFromHistory = false
+                        showSettings = true
+                    }
+                },
                 onItemClick = { item ->
                     showHistory = false
                     openDetailFrom(item, true)
@@ -483,6 +571,9 @@ fun HomeRoute(
                                         returnToHistory = false
                                         historyItems = HistoryStore.load(context)
                                         showHistory = true
+                                    } else if (returnToSettingsFromDetail) {
+                                        returnToSettingsFromDetail = false
+                                        showSettings = true
                                     }
                                 }
                             },
@@ -609,6 +700,7 @@ fun HomeRoute(
                         }
                     },
                     onHistoryClick = {
+                        returnToSettingsFromHistory = false
                         historyItems = HistoryStore.load(context)
                         showHistory = true
                     }
@@ -665,6 +757,7 @@ fun HomeRoute(
                     },
                     onPedidosClick = { showPedidos = true },
                     onHistoryClick = {
+                        returnToSettingsFromHistory = false
                         historyItems = HistoryStore.load(context)
                         showHistory = true
                     },
@@ -730,6 +823,7 @@ fun HomeRoute(
                         searchQuery = ""
                     },
                     onHistoryClick = {
+                        returnToSettingsFromHistory = false
                         historyItems = HistoryStore.load(context)
                         showHistory = true
                     },

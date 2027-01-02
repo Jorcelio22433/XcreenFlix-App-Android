@@ -44,7 +44,6 @@ import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -64,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.xcreenflix.app.BuildConfig
 import com.xcreenflix.app.R
+import com.xcreenflix.app.data.MediaItem
 import com.xcreenflix.app.ui.components.openTelegramSupport
 
 private val SettingsBg = Color.Black
@@ -95,7 +95,9 @@ fun SettingsScreen(
     onConfigClick: () -> Unit = {},
     onFavoritesClick: () -> Unit = {},
     continueWatching: List<ContinueItem> = emptyList(),
-    onContinueClick: (ContinueItem) -> Unit = {}
+    onContinueClick: (ContinueItem) -> Unit = {},
+    historyItems: List<MediaItem> = emptyList(),
+    onHistoryItemClick: (MediaItem) -> Unit = {}
 ) {
     val context = LocalContext.current
     fun openWhatsApp() {
@@ -125,17 +127,14 @@ fun SettingsScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
                 contentAlignment = Alignment.CenterEnd
             ) {
-                IconButton(onClick = onSearchClick) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = "Pesquisar",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                TopBarIcon(
+                    icon = Icons.Rounded.Search,
+                    description = "Pesquisar",
+                    onClick = onSearchClick
+                )
             }
 
             Column(
@@ -190,16 +189,15 @@ fun SettingsScreen(
 
             SettingsCardGroup {
                 ContinueWatching(
-                    items = continueWatching,
+                    items = continueWatching.take(3),
                     onItemClick = onContinueClick,
                     onSeeAllClick = onContinueSeeAllClick
                 )
                 SettingsDivider()
-                SettingsRow(
-                    icon = Icons.Rounded.History,
-                    title = "Histórico",
-                    subtitle = "Filmes e séries vistos recentemente",
-                    onClick = onHistoryClick
+                HistoryPreview(
+                    items = historyItems.take(3),
+                    onItemClick = onHistoryItemClick,
+                    onSeeAllClick = onHistoryClick
                 )
                 SettingsDivider()
                 SettingsRow(
@@ -323,45 +321,138 @@ private fun ContinueWatching(
         } else {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(items, key = { it.id }) { item ->
-                    Column(
-                        modifier = Modifier
-                            .width(140.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { onItemClick(item) }
-                    ) {
-                        AsyncImage(
-                            model = item.posterUrl,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(84.dp)
-                                .background(SettingsCard)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(3.dp)
-                                .background(SettingsLine)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(item.progress.coerceIn(0f, 1f))
-                                    .height(3.dp)
-                                    .background(Color.White)
-                            )
-                        }
-                        Text(
-                            text = item.title,
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(4.dp)
-                        )
-                    }
+                    SettingsPreviewCard(
+                        title = item.title,
+                        subtitle = null,
+                        imageUrl = item.posterUrl,
+                        progress = item.progress,
+                        onClick = { onItemClick(item) }
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HistoryPreview(
+    items: List<MediaItem>,
+    onItemClick: (MediaItem) -> Unit,
+    onSeeAllClick: () -> Unit
+) {
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Histórico",
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = "Ver tudo",
+                color = Color.White.copy(alpha = 0.65f),
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onSeeAllClick)
+                    .padding(horizontal = 8.dp, vertical = 8.dp)
+            )
+        }
+
+        if (items.isEmpty()) {
+            Text(
+                text = "Ainda não viste nenhum conteúdo",
+                color = Color.White.copy(alpha = 0.52f),
+                fontSize = 12.sp
+            )
+        } else {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(items, key = { it.id }) { item ->
+                    SettingsPreviewCard(
+                        title = item.title,
+                        subtitle = item.year?.takeIf { it.isNotBlank() },
+                        imageUrl = item.backdropUrl ?: item.posterUrl,
+                        progress = null,
+                        onClick = { onItemClick(item) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsPreviewCard(
+    title: String,
+    subtitle: String?,
+    imageUrl: String?,
+    progress: Float?,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(8.dp)
+    Column(
+        modifier = Modifier
+            .width(224.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(126.dp)
+                .clip(shape)
+                .background(SettingsCard)
+                .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+        ) {
+            AsyncImage(
+                model = imageUrl,
+                contentDescription = title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            if (progress != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .background(SettingsLine)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress.coerceIn(0f, 1f))
+                            .height(4.dp)
+                            .background(Color.White)
+                    )
+                }
+            }
+        }
+        Text(
+            text = title,
+            color = Color.White,
+            fontSize = 14.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 7.dp)
+        )
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                color = Color.White.copy(alpha = 0.68f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 3.dp)
+            )
         }
     }
 }
